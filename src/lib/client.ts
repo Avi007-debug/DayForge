@@ -2,6 +2,7 @@
 import { toast } from "sonner";
 import useSWR, { mutate, type SWRConfiguration } from "swr";
 import type { Me } from "@/app/api/me/route";
+import { native } from "./native";
 
 export class ApiError extends Error { constructor(message: string, public status: number, public field?: string) { super(message); } }
 
@@ -13,6 +14,8 @@ export async function request<T = unknown>(url: string, method = "GET", body?: u
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && !url.startsWith("/api/auth")) { window.location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`; }
   if (!res.ok) throw new ApiError(data.error ?? "Something went wrong. Try again.", res.status, data.field);
+  // The Android app keeps its own copy of alarms and reminders.
+  if (method !== "GET") { if (url === "/api/auth/logout" || (url === "/api/me" && method === "DELETE")) native()?.signedOut(); else native()?.sync(); }
   return data as T;
 }
 export const useApi = <T,>(url: string | null, opts?: SWRConfiguration<T>) => useSWR<T, ApiError>(url, (u: string) => request<T>(u), { keepPreviousData: true, ...opts });

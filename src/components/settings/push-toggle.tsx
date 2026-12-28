@@ -2,10 +2,13 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { request, useMe } from "@/lib/client";
+import { native } from "@/lib/native";
 import { disablePush, enablePush, isInstalled, isIos, pushState } from "@/lib/push";
 import { Button, SwitchRow } from "../ui";
+import { NativeAlarms } from "./native-alarms";
 
-export function PushToggle() {
+export function PushToggle() { return native() ? <NativeAlarms /> : <WebPush />; }
+function WebPush() {
   const me = useMe();
   const [state, setState] = useState<Awaited<ReturnType<typeof pushState>> | null>(null);
   const [busy, setBusy] = useState(false);

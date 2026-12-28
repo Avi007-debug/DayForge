@@ -4,6 +4,7 @@ import { Dialog } from "radix-ui";
 import { useEffect, useState } from "react";
 import { act, refresh, request, useApi } from "@/lib/client";
 import { formatTime } from "@/lib/dates";
+import { native } from "@/lib/native";
 import { audioBlocked, play, unlockAudio } from "@/lib/sounds";
 import { Button } from "../ui";
 
@@ -11,6 +12,10 @@ export interface Alarm { id: string; label: string; kind: "alarm" | "reminder"; 
 
 /** Rings due alarms full-screen while the app is open. The server handles them when it's closed. */
 export function AlarmRinger() {
+  // In the Android app the phone rings instead.
+  return native() ? null : <Ringer />;
+}
+function Ringer() {
   const { data } = useApi<{ alarms: Alarm[] }>("/api/alarms", { refreshInterval: 15_000, refreshWhenHidden: true });
   const [blocked, setBlocked] = useState(false);
   const ringing = data?.alarms.find((a) => a.ringingSince && Date.now() - Date.parse(a.ringingSince) < 10 * 60_000);

@@ -9,6 +9,7 @@ import type { Task } from "@/components/tasks/types";
 import { Button, Empty, ErrorNote, Field, Input, Loading, Modal, PageHeader, repeatLabel, Segmented, Switch, SwitchRow, WeekdayPicker } from "@/components/ui";
 import { act, request, useApi, useMe } from "@/lib/client";
 import { addDays, formatDate, formatTime, zoned } from "@/lib/dates";
+import { native } from "@/lib/native";
 import { cn } from "@/lib/utils";
 
 export default function Reminders() {
@@ -33,7 +34,7 @@ export default function Reminders() {
         </section>
         <aside className="space-y-8">
           <section><h2 className="mb-1">This device</h2><PushToggle />
-            <details className="mt-3 text-sm"><summary className="min-h-9 font-medium">When can an alarm ring?</summary><div className="space-y-2 text-muted"><p>With DayForge open, alarms ring at full screen with sound until you stop them.</p><p>With it closed, you get a notification that repeats until you snooze or dismiss it, for up to 10 minutes. Its sound follows your phone&apos;s settings, and silent mode, Focus or battery saving can mute or delay it.</p><p>If you must not miss something, use your phone&apos;s own alarm as well{me.phoneAvailable ? ", or turn on phone calls in Settings" : ""}.</p></div></details></section>
+            {!native() && <details className="mt-3 text-sm"><summary className="min-h-9 font-medium">When can an alarm ring?</summary><div className="space-y-2 text-muted"><p>With DayForge open, alarms ring at full screen with sound until you stop them.</p><p>With it closed, you get a notification that repeats until you snooze or dismiss it, for up to 10 minutes. Its sound follows your phone&apos;s settings, and silent mode, Focus or battery saving can mute or delay it.</p><p>If you must not miss something, use your phone&apos;s own alarm as well{me.phoneAvailable ? ", or turn on phone calls in Settings" : ""}.</p></div></details>}</section>
           <section><h2 className="mb-3">Upcoming task reminders</h2>
             {upcoming.length ? <ul className="space-y-1">{upcoming.map((t) => <li key={t.id}><button onClick={() => open(t.id)} className="-mx-2 w-full rounded-lg px-2 py-1.5 text-left hover:bg-tint"><span className="block font-medium">{t.title}</span><span className="text-[13px] text-muted">{formatDate(t.date)}{t.startTime && `, ${formatTime(t.startTime)}`}</span></button></li>)}</ul> : <p className="text-muted">None in the next 7 days. Add a reminder when you edit a task.</p>}</section>
         </aside>
