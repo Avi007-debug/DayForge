@@ -10,6 +10,9 @@ const APP_KEYS: Partial<Record<ProviderId, () => string | undefined>> = {
   gemini: () => process.env.GEMINI_API_KEY, groq: () => process.env.GROQ_API_KEY, openrouter: () => process.env.OPENROUTER_API_KEY,
 };
 
+/** A hosted copy can't reach Ollama on someone's laptop, unless it is pointed at a reachable address. */
+export const ollamaPossible = () => !process.env.VERCEL || !!process.env.OLLAMA_URL;
+
 export async function aiConfig(userId: string) {
   const db = await getDb();
   const [row] = await db.select().from(aiConfigs).where(eq(aiConfigs.userId, userId));
@@ -38,7 +41,7 @@ export async function generate<T>(
   if (config.enabled) {
     for (const id of config.order) {
       const key = keyFor(config, id);
-      if (id !== "ollama" && !key) continue;
+      if (id === "ollama" ? !ollamaPossible() : !key) continue;
       const slot = `${userId}:${id}`;
       if ((coolOff.get(slot) ?? 0) > Date.now()) continue;
       try {

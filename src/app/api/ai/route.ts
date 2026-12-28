@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { aiConfigs, getDb } from "@/db";
 import { PROVIDER_IDS, type ProviderId } from "@/lib/types";
-import { aiConfig, clearCoolOff, keyFor } from "@/server/ai";
+import { aiConfig, clearCoolOff, keyFor, ollamaPossible } from "@/server/ai";
 import { recommendModels } from "@/server/ai/providers";
 import { encrypt } from "@/server/crypto";
 import { api } from "@/server/http";
@@ -10,7 +10,7 @@ import { api } from "@/server/http";
 async function view(userId: string) {
   const c = await aiConfig(userId);
   return {
-    enabled: c.enabled, order: c.order, models: c.models, recommended: recommendModels(),
+    enabled: c.enabled, order: c.order, ollama: ollamaPossible(), models: c.models, recommended: recommendModels(),
     keys: Object.fromEntries(PROVIDER_IDS.map((id) => [id, c.keys[id] ? "own" : keyFor(c, id) ? "app" : "none"])) as Record<ProviderId, "own" | "app" | "none">,
   };
 }
