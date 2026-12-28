@@ -20,6 +20,7 @@ const server = createServer(async (req, res) => {
   let body = ""; for await (const c of req) body += c;
   const send = (code, data) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(data)); };
   mock.calls.push({ url: req.url, auth: req.headers.authorization ?? req.headers["x-goog-api-key"], body });
+  if (req.headers["x-goog-api-key"] === "wrong-key") return send(400, { error: { message: "API key not valid" } });
   if (req.url.startsWith("/gemini/models?")) return send(200, { models: [{ name: "models/gemini-flash-latest", supportedGenerationMethods: ["generateContent"] }] });
   if (req.url.startsWith("/gemini")) return send(429, { error: "slow down" });
   if (req.url === "/groq/models") return send(200, { data: [{ id: "whisper-x" }, { id: "llama-3.3-70b-versatile" }] });

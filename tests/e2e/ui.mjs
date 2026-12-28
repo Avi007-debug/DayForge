@@ -33,7 +33,10 @@ async function planning({ base, ok, page, shot, button }) {
   await page.getByLabel("Name").fill("Meera Rao"); await page.getByLabel("Email").fill("meera@example.com"); await page.getByLabel("Password").fill("correct-horse");
   await button("Create account").click();
   await page.waitForURL("**/onboarding"); await page.getByLabel("Target package").fill("20"); await shot("02-onboarding");
-  await button("Continue").click(); await button("Finish setup").click();
+  await button("Continue").click(); await button("Continue").click();
+  await page.getByLabel("Google Gemini API key").fill("wrong-key"); await button("Finish setup").click(); await page.getByText("didn't accept that key").waitFor(); ok("a wrong AI key is caught during setup", true);
+  await page.getByLabel("Google Gemini API key").fill("own-gemini-key"); await shot("02-keys"); await button("Finish setup").click(); await page.waitForURL("**/sprint");
+  ok("a key added during setup is saved", await page.evaluate(() => fetch("/api/ai").then((r) => r.json()).then((d) => d.keys.gemini === "own" && d.keys.openrouter === "none")));
   await page.waitForURL("**/sprint");
   await page.getByLabel("What do you want to get done?").fill("CSES 1-15 questions\nSystem Design 31-40\n2 VC"); await button("Create plan").click();
   await page.getByRole("button", { name: "Start sprint" }).waitFor(); await shot("03-preview");

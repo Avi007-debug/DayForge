@@ -1,5 +1,5 @@
 "use client";
-import { AlarmClock, CalendarDays, Home, LogOut, Moon, Plus, Settings, Sun, Target, Users } from "lucide-react";
+import { AlarmClock, CalendarDays, Home, KeyRound, LogOut, Moon, Plus, Settings, Sun, Target, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
@@ -81,6 +81,7 @@ function Frame({ me, children }: { me: Me; children: ReactNode }) {
             <div className="px-2.5 py-2"><p className="font-semibold">{me.name}</p><p className="max-w-56 truncate text-sm text-muted">{me.email}</p></div>
             <MenuItem asChild className="md:hidden"><Link href="/reminders"><AlarmClock /> Reminders</Link></MenuItem>
             <MenuItem asChild><Link href="/settings"><Settings /> Settings</Link></MenuItem>
+            <MenuItem asChild><Link href="/settings#ai"><KeyRound /> Your AI keys</Link></MenuItem>
             <MenuItem onSelect={() => void signOut()}><LogOut /> Sign out</MenuItem>
           </Menu>
         </div>

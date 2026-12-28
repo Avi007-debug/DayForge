@@ -7,6 +7,9 @@ export const PROVIDER_LABEL: Record<ProviderId | "rules", string> = {
   ollama: "Ollama", gemini: "Google Gemini", groq: "Groq", openrouter: "OpenRouter", rules: "Built-in planner",
 };
 
+/** Where to create a key for each provider. */
+export const KEY_URL = { gemini: "https://aistudio.google.com/apikey", groq: "https://console.groq.com/keys", openrouter: "https://openrouter.ai/keys" };
+
 export type QuoteTone = "steady" | "direct" | "warm" | "playful";
 export interface QuotePrefs { enabled: boolean; tone: QuoteTone; times: string[] }
 export interface NotificationPrefs { push: boolean; tasks: boolean; groups: boolean; defaultReminder: number | null }
