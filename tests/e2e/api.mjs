@@ -121,6 +121,9 @@ export async function api(base, mock, ok) {
   ok("an unanswered alarm repeats its push without adding to the list", repeats > 0 && has("alarm", /Start DSA/) === 1, { repeats });
   await a.raw(`/api/alarms/${alarm.id}/action`, "POST", { action: "snooze" });
   let r = await rung(); ok("snooze reschedules it", !r.ringingSince && Math.abs(Date.parse(r.nextFireAt) - Date.now() - 3e5) < 5000, r);
+  await a.raw(`/api/alarms/${alarm.id}/action`, "POST", { action: "dismiss", offline: true }); ok("a late answer from the phone leaves a rescheduled alarm alone", (await rung()).enabled);
+  const device = (await a.raw("/api/device")).data;
+  ok("the Android app gets only your alarms, with exact times", device.alarms.some((x) => x.id === alarm.id && x.at === Date.parse(r.nextFireAt)) && !(await b.raw("/api/device")).text.includes(alarm.id), device);
   await a.raw(`/api/alarms/${alarm.id}/action`, "POST", { action: "dismiss" }); r = await rung(); ok("dismiss switches off a one-time alarm", !r.enabled);
   ok("an account can be deleted", (await a.raw("/api/me", "DELETE", { confirm: a.email })).status === 200 && (await a.raw("/api/me")).status === 401 && (await b.raw(`/api/groups/${g}`)).data.role === "owner");
 }
