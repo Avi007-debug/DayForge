@@ -129,7 +129,7 @@ Vercel sleeps between visits, so something has to wake the app every minute. **W
 - [ ] In **Reminders**, turn on notifications for this device and press **Send a test**.
 - [ ] Set an alarm two minutes ahead, close the site, and wait for the notification.
 - [ ] Create a group and open the invite link from a second account.
-- [ ] On a phone: Android, choose **Install app** in the browser menu. iPhone, choose **Share > Add to Home Screen**. On iPhone, notifications work only from the installed app.
+- [ ] On a phone: Android, choose **Install app** in the browser menu. iPhone, choose **Share > Add to Home Screen**. On iPhone, notifications work only from the installed app. For alarms that ring with the app closed on Android, see "Android app" in the README.
 
 ## 5. Optional extras
 

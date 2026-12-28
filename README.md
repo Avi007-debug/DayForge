@@ -31,9 +31,9 @@ Finished and hand-edited tasks are never moved by an update. A preview is saved 
 
 ## AI providers
 
-Add keys in **Settings > AI**. They are encrypted with AES-256-GCM using `APP_SECRET` and never sent back to the browser. You can instead set app-wide keys in `.env.local`.
+New users can add their own Groq or Gemini key during setup, or later in **Settings > AI**. Without one, they share the app-wide keys. Saved keys take priority. They are encrypted with AES-256-GCM using `APP_SECRET` and never sent back to the browser. Set the app-wide keys in `.env.local`.
 
-Ollama is reached from the server, so it works when DayForge runs on the same machine or network. A copy hosted on Vercel can't reach Ollama on your laptop.
+Ollama is reached from the server, so it works when DayForge runs on the same machine or network. A copy hosted on Vercel can't reach Ollama on your laptop, so it is hidden there.
 
 ## Deploy to Vercel and Supabase
 
@@ -55,7 +55,18 @@ Supabase is used as the Postgres database. Sign-in is handled by the app, so it 
 | Sound | The one you chose, at your volume | The device's notification sound |
 | Limits | The browser needs one tap or key press first | Silent mode, Focus and battery saving can mute or delay it |
 
-No website can ring like the phone's own clock while closed. On iPhone and iPad, notifications work only after **Share > Add to Home Screen**. Push also needs HTTPS, except on `localhost`.
+No website can ring like the phone's own clock while closed. The Android app below can. On iPhone and iPad, notifications work only after **Share > Add to Home Screen**. Push also needs HTTPS, except on `localhost`.
+
+## Android app
+
+`android/` is a small Kotlin app with no added libraries. It shows the live site, and rings alarms and task reminders through Android itself, so they work with the app closed, the phone locked, no connection, or after a restart.
+
+- **Build:** open `android/` in Android Studio, or run `./gradlew assembleRelease` there with `JAVA_HOME` set to a JDK 17 or 21. The APK is written to `app/build/outputs/apk/release/`.
+- **Install:** `adb install -r app-release.apk`, or copy the APK to the phone and open it.
+- **Another site:** change `dayforge.url` in `android/gradle.properties`.
+- **Signing:** release builds use `android/keystore.properties` (`storeFile` and `password`) and a key named `dayforge`. Both files are ignored by Git. Back them up: without them, an update can't be installed over the old app. Without `keystore.properties`, the release APK is unsigned; use `assembleDebug` instead.
+
+Alarms changed in the app reach the phone at once. Changes made elsewhere arrive when the app is opened, or about every 15 minutes in the background. The phone reads them from `/api/device`.
 
 ## Code map
 
@@ -66,6 +77,7 @@ src/server/ai/         Providers, fallback and validation
 src/server/*.ts        Tasks, sprints, groups, alarms, notifications, background jobs
 src/app/api/           Routes: check input, call a service
 src/app/(app)/         Screens
+android/               Android app
 ```
 
 ## License
