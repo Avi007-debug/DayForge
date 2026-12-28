@@ -1,0 +1,96 @@
+import { mkdirSync } from "node:fs";
+import { chromium } from "playwright-core";
+const SHOTS = process.env.SHOTS;
+/** Two independent flows, each with its own account, side by side. */
+export async function ui(base, ok) {
+  const browser = await chromium.launch({ channel: "chrome" });
+  // E2E_FLOW=planning runs one flow alone.
+  const flows = [[planning, "planning"], [alarmsAndGroups, "alarms and groups"]].filter(([, name]) => !process.env.E2E_FLOW || process.env.E2E_FLOW === name);
+  try { await Promise.all(flows.map(([flow, name]) => run(browser, base, ok, flow, name))); } finally { await browser.close(); }
+}
+async function run(browser, base, ok, flow, name) {
+  const context = await browser.newContext({ viewport: { width: 1360, height: 860 }, timezoneId: "Asia/Kolkata", colorScheme: "light" });
+  const page = await context.newPage();
+  page.setDefaultTimeout(8000);
+  // Chrome with managed policies can hold a page for about 20 seconds while it checks the address.
+  page.setDefaultNavigationTimeout(45_000);
+  const problems = [];
+  const pending = new Map();
+  page.on("request", (r) => pending.set(r, Date.now()));
+  for (const e of ["requestfinished", "requestfailed"]) page.on(e, (r) => pending.delete(r));
+  page.on("console", (m) => m.type() === "error" && !/401|409/.test(m.text()) && problems.push(m.text().slice(0, 300)));
+  page.on("pageerror", (e) => problems.push(String(e).slice(0, 300)));
+  if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+  const shot = async (n) => { if (SHOTS) { await page.waitForTimeout(300); await page.screenshot({ path: `${SHOTS}/${n}.png` }).catch((e) => console.log(`(no screenshot ${n}: ${String(e).split("\n")[0]})`)); } };
+  const button = (n, exact = false) => page.getByRole("button", { name: n, exact }).first();
+  try { await flow({ base, ok, page, shot, button }); ok(`${name}: no console errors`, !problems.length, problems); }
+  catch (e) { ok(`${name} stopped: ${String(e.stack).split("\n").filter((l) => /Error|waiting|ui\.mjs/.test(l)).slice(0, 5).join(" ")}`, false, { url: page.url(), problems, stuck: [...pending].map(([r, t]) => `${r.method()} ${r.url()} ${Date.now() - t}ms`) }); await shot(`99-${flow.name}`); }
+  finally { await context.close(); }
+}
+async function planning({ base, ok, page, shot, button }) {
+  await page.goto(`${base}/`); await page.waitForURL("**/login"); await shot("01-login");
+  await page.getByRole("link", { name: "Create an account" }).click();
+  await page.getByLabel("Name").fill("Meera Rao"); await page.getByLabel("Email").fill("meera@example.com"); await page.getByLabel("Password").fill("correct-horse");
+  await button("Create account").click();
+  await page.waitForURL("**/onboarding"); await page.getByLabel("Target package").fill("20"); await shot("02-onboarding");
+  await button("Continue").click(); await button("Finish setup").click();
+  await page.waitForURL("**/sprint");
+  await page.getByLabel("What do you want to get done?").fill("CSES 1-15 questions\nSystem Design 31-40\n2 VC"); await button("Create plan").click();
+  await page.getByRole("button", { name: "Start sprint" }).waitFor(); await shot("03-preview");
+  ok("plan preview shows four subtasks", (await page.getByRole("heading", { name: /^Subtask \d/ }).count()) === 4);
+  await button("21", true).click().catch(() => page.getByRole("radio", { name: "21" }).click()); await page.getByRole("heading", { name: "Subtask 6" }).waitFor(); ok("changing the length replans", true);
+  await page.getByRole("radio", { name: "14" }).click(); await page.getByRole("heading", { name: "Subtask 6" }).waitFor({ state: "detached" });
+  await button("Start sprint").click(); await page.getByRole("heading", { name: "Add details with AI" }).waitFor();
+  await page.getByLabel("What should change in this sprint?").fill("Add 32 binary search questions and 2 VC also"); await button("Preview changes").click();
+  await page.getByRole("dialog").getByText("Added DSA — Binary Search (32 Qs)").waitFor(); await shot("04-update"); await button("Apply changes").click();
+  await page.getByText("DSA — Binary Search (32 Qs)").first().waitFor(); await page.getByRole("dialog").waitFor({ state: "detached" }); await shot("05-sprint");
+  await page.goto(`${base}/`);
+  await page.getByLabel("Quick add a task").fill("Mock interview today at 11 PM for 45 min"); await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.getByRole("button", { name: /^Mock interview/ }).waitFor();
+  await page.getByRole("checkbox", { name: /^Complete/ }).first().click(); await page.getByText("1 day", { exact: true }).waitFor(); await shot("06-today");
+  ok("quote names the target package", /₹20 LPA/.test(await page.locator("blockquote").innerText()));
+
+  await page.goto(`${base}/calendar`); const ev = page.locator(".fc-daygrid-event", { hasText: /CSES|System|VC|Binary/ }).last(); await ev.waitFor(); await shot("07-week");
+  // Drag an untimed task onto another day.
+  const box = await ev.boundingBox(); const cells = page.locator(".fc-daygrid-day"); const from = await ev.evaluate((el) => el.closest("[data-date]").dataset.date); const n = await cells.count();
+  let target; for (let i = 0; i < n; i++) if ((await cells.nth(i).getAttribute("data-date")) !== from) { target = cells.nth(i); break; }
+  const to = await target.getAttribute("data-date"), tb = await target.boundingBox();
+  const saved = page.waitForResponse((r) => /\/api\/tasks\//.test(r.url()) && r.request().method() === "PATCH");
+  await page.mouse.move(box.x + 20, box.y + 8); await page.mouse.down(); await page.mouse.move(tb.x + 30, tb.y + 14, { steps: 12 }); await page.mouse.up();
+  const moved = await (await saved).json(); ok("dragging moves a task to another day", moved.date === to, [moved.date, to]);
+  await page.waitForTimeout(400);
+  const timed = page.locator(".fc-timegrid-event", { hasText: "Mock interview" }); await timed.scrollIntoViewIfNeeded(); await timed.hover();
+  const h = await timed.boundingBox(); const saved2 = page.waitForResponse((r) => r.request().method() === "PATCH");
+  await page.mouse.move(h.x + h.width / 2, h.y + h.height - 2); await page.mouse.down(); await page.mouse.move(h.x + h.width / 2, h.y + h.height - 20, { steps: 6 }); await page.mouse.up();
+  const resized = await (await saved2).json(); ok("resizing changes the duration", resized.durationMinutes < 45 && resized.startTime === "23:00", resized);
+  for (const v of ["Month", "Day", "Agenda"]) { await page.getByRole("radio", { name: v }).click(); await page.waitForTimeout(250); await shot(`08-${v.toLowerCase()}`); }
+  await button("Switch between light and dark theme").click(); await page.goto(`${base}/`); await page.getByRole("checkbox").first().waitFor();
+  ok("dark theme persists", await page.evaluate(() => document.documentElement.classList.contains("dark"))); await shot("14-today-dark");
+  await page.goto(`${base}/calendar`); await page.locator(".fc-event").first().waitFor(); await shot("15-week-dark");
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const p of ["", "calendar", "sprint", "groups", "reminders", "settings"]) {
+    await page.goto(`${base}/${p}`); await page.locator("h1").first().waitFor(); await page.waitForTimeout(500);
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); ok(`/${p} fits a phone`, over <= 0, over);
+    if (p === "calendar") await button("Switch between light and dark theme").click();
+    await shot(`16-m-${p || "today"}`);
+  }
+  await button("Add task").click(); await page.getByRole("dialog").waitFor(); await shot("17-m-add");
+}
+async function alarmsAndGroups({ base, ok, page, shot, button }) {
+  await page.goto(`${base}/login`);
+  await page.evaluate(async () => {
+    const send = (u, method, b) => fetch(u, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(b) });
+    await send("/api/auth/signup", "POST", { name: "Dev Shah", email: "dev@example.com", password: "correct-horse", timezone: "Asia/Kolkata" });
+    await send("/api/me", "PATCH", { targetCtc: "30", onboarded: true });
+  });
+  await page.goto(`${base}/groups`); await button("New group").click(); await page.getByLabel("Name").fill("DSA Grind"); await button("Create group").click();
+  await page.waitForURL(/groups\/.+/); await button("Shared task").click(); await page.getByLabel("Title").fill("Complete 10 Binary Search questions"); await button("Add for everyone").click();
+  await page.getByRole("checkbox", { name: /I've done/ }).click(); await page.getByText("100% of shared work done").waitFor(); ok("group task completes", true); await shot("09-group");
+  await page.goto(`${base}/settings`); await page.getByText("Ollama is").or(page.getByText(/Ready, /)).first().waitFor(); await shot("10-settings"); await page.locator("#ai").scrollIntoViewIfNeeded(); await shot("11-ai");
+
+  // An alarm due in the next minute rings on screen.
+  await page.goto(`${base}/reminders`); const t = new Date(Date.now() + 5.5 * 36e5 + 60_000).toISOString().slice(11, 16);
+  await button("New", true).click(); await page.getByLabel("Time").fill(t); await page.getByLabel("Name").fill("Start DSA"); await shot("12-alarm-form"); await button("Save").click(); await page.getByRole("dialog").waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "Dismiss" }).waitFor({ timeout: 75_000 }); await shot("13-ringing"); await button("Dismiss").click(); await page.getByRole("alertdialog").waitFor({ state: "detached" }); ok("alarm rings full screen and can be dismissed", true);
+
+}

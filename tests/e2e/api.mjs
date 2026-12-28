@@ -1,0 +1,126 @@
+export async function client(base, name) {
+  let cookie = "";
+  const raw = async (path, method = "GET", body, headers = {}) => {
+    const r = await fetch(base + path, { method, headers: { "content-type": "application/json", cookie, ...headers }, body: body && JSON.stringify(body) });
+    const c = r.headers.get("set-cookie"); if (c) cookie = c.split(";")[0];
+    const text = await r.text();
+    return { status: r.status, text, data: (() => { try { return JSON.parse(text); } catch { return null; } })() };
+  };
+  const email = `${name}@example.com`;
+  await raw("/api/auth/signup", "POST", { name, email, password: "correct-horse", timezone: "Asia/Kolkata" });
+  await raw("/api/me", "PATCH", { targetCtc: "20", onboarded: true });
+  return { raw, email, id: (await raw("/api/me")).data.id };
+}
+const ist = (ms = 0) => { const s = new Date(Date.now() + 5.5 * 36e5 + ms).toISOString(); return { date: s.slice(0, 10), time: s.slice(11, 16) }; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export async function api(base, mock, ok) {
+  const a = await client(base, "asha"), b = await client(base, "bilal"), c = await client(base, "chen");
+  const anon = await fetch(`${base}/api/tasks`); ok("signed-out requests are refused", anon.status === 401);
+  ok("cross-site writes are refused", (await a.raw("/api/tasks", "POST", { title: "x", date: ist().date }, { origin: "https://evil.example" })).status === 403);
+  ok("wrong password is refused", (await a.raw("/api/auth/login", "POST", { email: a.email, password: "nope" })).status === 401);
+  ok("duplicate sign-up is refused", (await fetch(`${base}/api/auth/signup`, { method: "POST", body: JSON.stringify({ name: "x", email: a.email, password: "12345678" }) })).status === 409);
+  const me = await a.raw("/api/me"); ok("target package is formatted, secrets are not exposed", me.data.targetCtc === "₹20 LPA" && !/passwordHash|codeHash/i.test(me.text), me.data);
+
+  // Timed jobs start now and are checked at the end.
+  const soon = ist(60_000);
+  await a.raw("/api/tasks", "POST", { title: "Due reminder", date: soon.date, startTime: soon.time, reminderMinutes: 0 });
+  await a.raw("/api/me/phone", "POST", { phone: "+919876543210", consent: true });
+  const code = /code is ([\d, ]+)/.exec(mock.twilio[0]?.get("Twiml") ?? "")?.[1].replace(/\D/g, "");
+  ok("wrong phone code is refused", (await a.raw("/api/me/phone", "PUT", { code: "000000" })).status === 400);
+  ok("phone number is verified by a call", (await a.raw("/api/me/phone", "PUT", { code })).status === 200, code);
+  ok("phone calls need a verified number", (await b.raw("/api/alarms", "POST", { label: "x", kind: "alarm", time: "07:00", repeat: [], sound: "bell", volume: 50, snoozeMinutes: 5, phoneCall: true, enabled: true })).status === 400);
+  const alarm = (await a.raw("/api/alarms", "POST", { label: "Start DSA", kind: "alarm", time: soon.time, repeat: [], sound: "bell", volume: 50, snoozeMinutes: 5, phoneCall: true, enabled: true })).data;
+  await a.raw("/api/me", "PATCH", { quotePrefs: { enabled: true, tone: "direct", times: [ist().time] } });
+
+  // Planning, with the AI chain: Ollama fails, Gemini is rate limited, Groq answers.
+  await a.raw("/api/ai", "PATCH", { order: ["ollama", "gemini", "groq", "openrouter"], key: { provider: "gemini", value: "gem-secret-key" } });
+  const ai = await a.raw("/api/ai", "PATCH", { key: { provider: "groq", value: "groq-secret-key" } });
+  ok("saved keys are never returned", !/secret-key/.test(ai.text) && ai.data.keys.groq === "own", ai.text);
+  const health = (await a.raw("/api/ai/health/ollama")).data;
+  ok("Ollama models are ranked by fit and embeddings are left out", health.models[0]?.id === "mid:8b" && health.models.at(-1)?.id === "huge:400b" && health.models.length === 3, health);
+  const op = (o) => ({ action: "add", longTitle: null, unit: null, count: null, segments: null, ...o });
+  mock.groqReply = "```json\n" + JSON.stringify({ ops: [op({ title: "CSES", category: "dsa", kind: "range", segments: [[1, 15]], unit: "Qs" }), op({ title: "System Design", category: "system_design", kind: "range", segments: [[31, 40]] }), op({ title: "VC", category: "misc", kind: "count", count: 2, unit: "VC" })], days: null }) + "\n```";
+  const p1 = (await a.raw("/api/sprints/preview", "POST", { prompt: "CSES 1-15 questions\nSystem Design 31-40\n2 VC" })).data;
+  ok("providers fall through to Groq", /^Groq/.test(p1.plan?.source) && /gemini: Rate limit/.test(p1.note), [p1.plan?.source, p1.note]);
+  ok("the user's key is sent only to its provider", mock.calls.some((x) => x.url.startsWith("/groq") && x.auth === "Bearer groq-secret-key") && !mock.calls.some((x) => x.url.startsWith("/groq") && /gem-secret/.test(x.auth)));
+  const titles = (p, n) => p.tasks.filter((t) => t.block === n).map((t) => t.title);
+  ok("AI plan matches the brief", JSON.stringify([1, 2, 3, 4].map((n) => titles(p1.plan, n).sort())) === JSON.stringify([["CSES — 1–4", "System Design — 31–33"], ["1 VC", "CSES — 5–8", "System Design — 34–36"], ["CSES — 9–12", "System Design — 37–38"], ["1 VC", "CSES — 13–15", "System Design — 39–40"]]), p1.plan.tasks);
+  mock.groqReply = JSON.stringify({ ops: [op({ title: "CSES", kind: "range", segments: [[1, 99]] })] });
+  ok("an AI answer with invented numbers is rejected", (await a.raw("/api/sprints/preview", "POST", { prompt: "CSES 1-15" })).data.plan.source === "Built-in planner");
+  await a.raw("/api/ai", "PATCH", { enabled: false });
+
+  const sprintId = (await a.raw("/api/sprints/apply", "POST", { draftId: p1.draftId })).data.id;
+  ok("a draft can be applied only once", (await a.raw("/api/sprints/apply", "POST", { draftId: p1.draftId })).status === 409);
+  let s = (await a.raw("/api/sprints")).data.active;
+  ok("the sprint is saved with its tasks", s?.id === sprintId && s.tasks.length === 10, s?.tasks.length);
+  const first = s.tasks.find((t) => t.title === "CSES — 1–4"), sd = s.tasks.find((t) => t.title === "System Design — 34–36");
+  const stale = (await a.raw(`/api/sprints/${sprintId}/preview`, "POST", { prompt: "Add 32 binary search questions and 2 VC also." })).data;
+  await a.raw(`/api/tasks/${first.id}/complete`, "POST", { done: true });
+  ok("a stale preview can't be applied", (await a.raw("/api/sprints/apply", "POST", { draftId: stale.draftId })).status === 409);
+  await a.raw(`/api/tasks/${sd.id}`, "PATCH", { notes: "Read the paper", startTime: "18:00" });
+  const upd = (await a.raw(`/api/sprints/${sprintId}/preview`, "POST", { prompt: "Add 32 binary search questions and 2 VC also." })).data;
+  ok("the update adds to totals", upd.plan.items.map((i) => i.count ?? i.kind).join() === "range,range,4,32", upd.plan.items);
+  await a.raw("/api/sprints/apply", "POST", { draftId: upd.draftId });
+  s = (await a.raw("/api/sprints")).data.active;
+  const nums = s.tasks.filter((t) => t.itemKey === "cses").flatMap((t) => t.segments.flatMap(([x, y]) => Array.from({ length: y - x + 1 }, (_, i) => x + i))).sort((x, y) => x - y);
+  ok("finished and edited tasks survive an update", s.tasks.some((t) => t.id === first.id && t.completedAt) && s.tasks.some((t) => t.id === sd.id && t.startTime === "18:00" && t.notes));
+  ok("no number is lost or repeated", nums.join() === Array.from({ length: 15 }, (_, i) => i + 1).join(), nums);
+  ok("new sprint lists unfinished work as spillover", (await a.raw("/api/sprints/preview", "POST", { prompt: "CSES 14-30" }).then(async ({ data }) => { await a.raw("/api/sprints/apply", "POST", { draftId: data.draftId }); return data.plan.items.filter((i) => i.spillover).map((i) => JSON.stringify(i.segments ?? i.count)); })).includes("[[5,13]]"));
+  const after = (await a.raw("/api/sprints")).data;
+  ok("the old sprint is closed", after.past.length === 1 && after.active.id !== sprintId);
+  ok("an empty prompt gets a helpful error", (await a.raw("/api/sprints/preview", "POST", { prompt: "please" })).status === 422);
+
+  // Tasks.
+  const d = ist().date;
+  const q = (await b.raw("/api/tasks/quick", "POST", { text: "Complete 5 CSES questions tomorrow at 7 PM." })).data;
+  ok("quick add reads date and time", q.title === "Complete 5 CSES questions" && q.startTime === "19:00" && q.date > d && q.reminderMinutes === 10, q);
+  ok("another user's task is invisible", (await c.raw(`/api/tasks/${q.id}`)).status === 404 && (await c.raw(`/api/tasks/${q.id}`, "PATCH", { title: "hacked" })).status === 404 && (await c.raw(`/api/tasks/${q.id}`, "DELETE")).status === 404);
+  await b.raw("/api/tasks", "POST", { title: "Gym", date: d, subtasks: [{ title: "Warm up" }], recurrence: { freq: "daily" } });
+  const next = (n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10);
+  const range = async () => (await b.raw(`/api/tasks?from=${next(0)}&to=${next(89)}`)).data.tasks.filter((t) => t.title === "Gym");
+  let gym = await range(); ok("repeating tasks extend as far as you look", gym.length === 90 && gym[80].subtasks.length === 1, gym.length);
+  await b.raw(`/api/tasks/${gym[1].id}`, "DELETE"); await b.raw(`/api/tasks/${gym[10].id}?scope=following`, "DELETE");
+  gym = await range(); ok("one or all later repeats can be deleted", gym.length === 9, gym.length);
+  await b.raw(`/api/tasks/${gym[0].id}/subtasks/${gym[0].subtasks[0].id}`, "PATCH", { done: true });
+  await b.raw(`/api/tasks/${gym[0].id}/complete`, "POST", { done: true });
+  const ov = (await b.raw("/api/overview")).data; ok("completing updates the streak", ov.streak === 1 && ov.tasks[0].subtasks[0].done);
+  ok("bad input is explained", (await b.raw("/api/tasks", "POST", { title: "", date: d })).data.error === "Give the task a title.");
+
+  // Groups.
+  const g = (await a.raw("/api/groups", "POST", { name: "DSA Grind", description: "" })).data.id;
+  ok("outsiders can't open a group", (await c.raw(`/api/groups/${g}`)).status === 404);
+  const invite = (await a.raw(`/api/groups/${g}`)).data.inviteCode;
+  await b.raw("/api/groups/join", "POST", { code: invite });
+  const dueAt = new Date(Date.now() + 36e5).toISOString();
+  const t = (await a.raw(`/api/groups/${g}/tasks`, "POST", { title: "10 Binary Search questions", description: "", category: "dsa", dueAt, remindAt: new Date(Date.now() - 1000).toISOString() })).data.id;
+  ok("members can't edit others' shared tasks or manage the group", (await b.raw(`/api/groups/${g}/tasks/${t}`, "DELETE")).status === 403 && (await b.raw(`/api/groups/${g}`, "DELETE")).status === 403 && (await b.raw(`/api/groups/${g}/members/${a.id}`, "DELETE")).status === 403);
+  await b.raw(`/api/groups/${g}/tasks/${t}`, "POST", { done: true });
+  const gv = (await a.raw(`/api/groups/${g}`)).data;
+  ok("each member completes a shared task separately", gv.tasks[0].doneBy.join() === b.id && gv.progress === 50 && gv.streak === 1, gv);
+  ok("private tasks don't leak to the group", !JSON.stringify(gv).includes("Gym") && gv.members[1].personal.total > 0, gv.members);
+  await b.raw("/api/me", "PATCH", { shareProgress: false });
+  ok("progress sharing can be turned off", (await a.raw(`/api/groups/${g}`)).data.members[1].personal === null);
+  await a.raw(`/api/groups/${g}/members/${b.id}`, "PATCH", { role: "admin" });
+  ok("an admin can reset the invite link", (await b.raw(`/api/groups/${g}/invite`, "POST")).status === 200 && (await c.raw("/api/groups/join", "POST", { code: invite })).status === 404);
+  ok("push rejects unknown hosts", (await a.raw("/api/push", "POST", { endpoint: "http://127.0.0.1/x", keys: { p256dh: "x", auth: "y" } })).status === 400);
+
+  // Scheduler.
+  const cron = (h) => fetch(`${base}/api/cron/tick`, { headers: h });
+  ok("the scheduler endpoint needs its secret", (await cron({})).status === 401 && (await cron({ authorization: "Bearer e2e-secret" })).status === 200);
+  let notes = []; const has = (k, re) => notes.filter((n) => n.kind === k && re.test(n.title + n.body)).length;
+  for (let i = 0; i < 80 && !(has("alarm", /Start DSA/) && has("task", /Due reminder/) && has("quote", /₹20 LPA/)); i++) { await sleep(1000); notes = (await a.raw("/api/notifications")).data.items; }
+  await sleep(1000);
+  ok("task reminder, alarm and quote each arrive exactly once", has("alarm", /Start DSA/) === 1 && has("task", /Due reminder/) === 1 && has("quote", /₹20 LPA/) === 1, notes.map((n) => [n.kind, n.title, n.body]));
+  ok("group completion and deadline notices arrive", has("group", /completed/) === 1 && has("group", /1 of 2 done/) >= 1, notes.map((n) => n.title));
+  ok("the alarm placed a phone call", mock.twilio.at(-1).get("Twiml").includes("Start DSA"));
+  const rung = async () => (await a.raw("/api/alarms")).data.alarms.find((x) => x.id === alarm.id);
+  ok("the alarm rings until handled", !!(await rung()).ringingSince);
+  let repeats = 0; for (let i = 0; i < 20 && !repeats; i++) { await sleep(1000); repeats = (await (await cron({ authorization: "Bearer e2e-secret" })).json()).ringing ?? 0; }
+  notes = (await a.raw("/api/notifications")).data.items;
+  ok("an unanswered alarm repeats its push without adding to the list", repeats > 0 && has("alarm", /Start DSA/) === 1, { repeats });
+  await a.raw(`/api/alarms/${alarm.id}/action`, "POST", { action: "snooze" });
+  let r = await rung(); ok("snooze reschedules it", !r.ringingSince && Math.abs(Date.parse(r.nextFireAt) - Date.now() - 3e5) < 5000, r);
+  await a.raw(`/api/alarms/${alarm.id}/action`, "POST", { action: "dismiss" }); r = await rung(); ok("dismiss switches off a one-time alarm", !r.enabled);
+  ok("an account can be deleted", (await a.raw("/api/me", "DELETE", { confirm: a.email })).status === 200 && (await a.raw("/api/me")).status === 401 && (await b.raw(`/api/groups/${g}`)).data.role === "owner");
+}
