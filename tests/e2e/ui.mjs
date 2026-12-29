@@ -103,4 +103,18 @@ async function alarmsAndGroups({ base, ok, page, shot, button }) {
   await button("New", true).click(); await page.getByLabel("Time").fill(t); await page.getByLabel("Name").fill("Start DSA"); await shot("12-alarm-form"); await button("Save").click(); await page.getByRole("dialog").waitFor({ state: "detached" });
   await page.getByRole("button", { name: "Dismiss" }).waitFor({ timeout: 75_000 }); await shot("13-ringing"); await button("Dismiss").click(); await page.getByRole("alertdialog").waitFor({ state: "detached" }); ok("alarm rings full screen and can be dismissed", true);
 
+  // The Android app at 1.9, with 1.10 on GitHub.
+  const phone = await page.context().browser().newContext({ viewport: { width: 390, height: 844 }, userAgent: "Mozilla/5.0 (Linux; Android 16) DayForgeApp/1.9", storageState: await page.context().storageState() });
+  try {
+    const release = (v) => phone.route("https://api.github.com/**", (r) => r.fulfill({ headers: { "access-control-allow-origin": "*" }, json: { tag_name: `v${v}`, assets: [{ name: `DayForge-${v}.apk`, browser_download_url: `https://github.com/x/DayForge-${v}.apk` }] } }));
+    await phone.addInitScript(() => { window.shared = []; window.DayForgeNative = { sync() {}, signedOut() {}, theme() {}, fix() {}, status: () => "{}", share: (...a) => window.shared.push(a) }; });
+    await release("1.10"); const app = await phone.newPage(); app.setDefaultTimeout(8000);
+    await app.goto(`${base}/groups`); const update = app.getByRole("link", { name: "Update" }); await update.waitFor();
+    if (SHOTS) await app.screenshot({ path: `${SHOTS}/14-update.png` });
+    ok("an outdated app offers the download", await update.getAttribute("href") === "https://github.com/x/DayForge-1.10.apk" && await app.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await app.getByText("DSA Grind").click(); await app.getByRole("button", { name: "Invite link" }).click(); ok("invites use the phone's share sheet", await app.evaluate(() => /\/join\//.test(window.shared[0]?.[1])));
+    await app.getByRole("button", { name: "Hide until" }).click(); await app.reload(); await app.getByText("Shared tasks").waitFor(); await app.waitForTimeout(500); ok("a hidden update stays hidden", await update.count() === 0);
+    await release("1.9"); await app.goto(`${base}/settings#app`); await app.getByText("It's the latest.").waitFor(); ok("an up-to-date app says so", await update.count() === 0);
+  } finally { await phone.close(); }
+
 }

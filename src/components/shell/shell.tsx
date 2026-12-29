@@ -11,6 +11,7 @@ import { applyTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { Footer } from "../footer";
 import { Logo } from "../logo";
+import { UpdateBanner } from "../settings/app-update";
 import { TaskEditorProvider, useTaskEditor } from "../tasks/editor";
 import { Avatar, Button, ErrorNote, Menu, MenuItem } from "../ui";
 import { AlarmRinger } from "./alarm-ringer";
@@ -88,6 +89,7 @@ function Frame({ me, children }: { me: Me; children: ReactNode }) {
         </div>
       </header>
 
+      <UpdateBanner />
       <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-4 pt-5 pb-10 md:px-8 md:pt-7 md:pb-12">{children}</main>
       <div className="mx-auto w-full max-w-6xl px-4 pb-[calc(5rem+env(safe-area-inset-bottom))] md:px-8 md:pb-2"><Footer /></div>
 

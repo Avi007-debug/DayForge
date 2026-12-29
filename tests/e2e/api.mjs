@@ -16,6 +16,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export async function api(base, mock, ok) {
   const a = await client(base, "asha"), b = await client(base, "bilal"), c = await client(base, "chen");
+  const links = await fetch(`${base}/.well-known/assetlinks.json`); ok("Android can verify that the app owns this site's links", /json/.test(links.headers.get("content-type")) && (await links.json())[0].target.package_name === "com.dayforge.app");
   const anon = await fetch(`${base}/api/tasks`); ok("signed-out requests are refused", anon.status === 401);
   ok("cross-site writes are refused", (await a.raw("/api/tasks", "POST", { title: "x", date: ist().date }, { origin: "https://evil.example" })).status === 403);
   ok("wrong password is refused", (await a.raw("/api/auth/login", "POST", { email: a.email, password: "nope" })).status === 401);

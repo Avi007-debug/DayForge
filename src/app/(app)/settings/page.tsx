@@ -2,6 +2,7 @@
 import { Plus, X } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { AiSettings } from "@/components/settings/ai-settings";
+import { AppInfo } from "@/components/settings/app-update";
 import { PhoneSettings } from "@/components/settings/phone-settings";
 import { PushToggle } from "@/components/settings/push-toggle";
 import { SoundFields } from "@/components/settings/sound-fields";
@@ -13,7 +14,7 @@ import { formatTime } from "@/lib/dates";
 import { applyTheme, type Theme } from "@/lib/theme";
 import type { QuoteTone } from "@/lib/types";
 
-const SECTIONS = { profile: "Profile", goal: "Goal and messages", sprint: "Sprint planning", ai: "AI", notifications: "Notifications", alarms: "Alarms", calendar: "Calendar and theme", privacy: "Group privacy", account: "Account" };
+const SECTIONS = { profile: "Profile", goal: "Goal and messages", sprint: "Sprint planning", ai: "AI", notifications: "Notifications", alarms: "Alarms", calendar: "Calendar and theme", privacy: "Group privacy", app: "Android app", account: "Account" };
 function Section({ id, children }: { id: keyof typeof SECTIONS; children: ReactNode }) { return <section id={id} aria-labelledby={`${id}-h`} className="scroll-mt-24 border-t pt-6 first:border-0 first:pt-0"><h2 id={`${id}-h`} className="mb-4 text-lg">{SECTIONS[id]}</h2><div className="space-y-4">{children}</div></section>; }
 const saveAll = async (patch: Record<string, unknown>, msg?: string) => { if (await saveMe(patch, msg)) await refresh(); };
 
@@ -58,6 +59,8 @@ export default function Settings() {
           <div><p className="mb-1.5 text-sm font-medium">Theme</p><Segmented label="Theme" value={me.theme as Theme} onChange={(theme) => { applyTheme(theme); void saveAll({ theme }); }} options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }, { value: "system", label: "Match device" }]} /></div></Section>
 
         <Section id="privacy"><SwitchRow label="Share my daily progress with my groups" hint="Members see how many of your own tasks you finished today and your streak, never what the tasks are. To show the tasks themselves, turn that on inside a group." checked={me.shareProgress} onCheckedChange={(shareProgress) => saveAll({ shareProgress })} /></Section>
+
+        <Section id="app"><AppInfo /></Section>
 
         <Section id="account"><form className="grid gap-4 sm:grid-cols-2" onSubmit={form((f, el) => { void saveMe({ password: { current: f.current ?? "", next: f.next } }, "Password changed. Other devices are signed out.").then((ok) => { if (ok) el.reset(); }); })}>
           {me.hasPassword && <Field label="Current password"><Input type="password" name="current" autoComplete="current-password" required /></Field>}<Field label="New password" hint="At least 8 characters"><Input type="password" name="next" autoComplete="new-password" minLength={8} required /></Field><div><Button type="submit" variant="outline">Change password</Button></div></form>

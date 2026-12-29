@@ -9,6 +9,7 @@ import { timeAgo } from "@/components/shell/notification-bell";
 import { Avatar, Bar, Button, Checkbox, Empty, ErrorNote, Field, Input, Loading, Menu, MenuItem, Modal, PageHeader, Select, SwitchRow, Textarea } from "@/components/ui";
 import { act, request, useApi, useMe } from "@/lib/client";
 import { addDays, formatDate, formatTime, toInstant, zoned } from "@/lib/dates";
+import { native } from "@/lib/native";
 import { CATEGORIES, categoryOf } from "@/lib/types";
 import { cn, plural } from "@/lib/utils";
 
@@ -26,7 +27,7 @@ export default function GroupPage() {
   if (!g) return error ? <ErrorNote error={error} retry={() => mutate()} /> : <Loading rows={5} />;
   const manager = g.role !== "member";
   const link = `${location.origin}/join/${g.inviteCode}`;
-  const share = async () => { if (navigator.share && matchMedia("(pointer: coarse)").matches) await navigator.share({ title: `Join ${g.name} on DayForge`, url: link }).catch(() => {}); else await navigator.clipboard.writeText(link).then(() => toast.success("Invite link copied"), () => toast(link)); };
+  const share = async () => { const app = native(); if (app?.share) app.share(`Join ${g.name} on DayForge`, link); else if (navigator.share && matchMedia("(pointer: coarse)").matches) await navigator.share({ title: `Join ${g.name} on DayForge`, url: link }).catch(() => {}); else await navigator.clipboard.writeText(link).then(() => toast.success("Invite link copied"), () => toast(link)); };
   const go = async (fn: () => Promise<unknown>, msg: string) => { if (await act(async () => { await fn(); return true; }, msg)) router.push("/groups"); };
   const upcoming = g.tasks.filter((t) => Date.parse(t.dueAt as unknown as string) >= Date.now());
   const past = g.tasks.filter((t) => Date.parse(t.dueAt as unknown as string) < Date.now()).reverse();
