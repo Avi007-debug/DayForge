@@ -39,6 +39,57 @@ export function windowsFor(startDate: string, days: number, blockCount: number, 
 }
 export const blockForDate = (blocks: PlanBlock[], date: string) => (blocks.find((b) => date <= b.to) ?? blocks.at(-1)!).index;
 
+/** Days each item may use inside one block. Items that wait for another item in the same block get the days after it. */
+function stageDays<W extends { item: PlanItem }>(list: W[], days: string[], effort: (w: W) => number) {
+  const byKey = new Map(list.map((w) => [w.item.key, w]));
+  const chain = (w: W): W[] => { const dep = byKey.get(w.item.dependsOn ?? ""); return dep ? [...chain(dep), w] : [w]; };
+  const out = new Map(list.map((w) => [w.item.key, days]));
+  for (const root of new Set(list.map((w) => chain(w)[0]))) {
+    const family = list.filter((w) => chain(w)[0] === root);
+    const depth = Math.max(...family.map((w) => chain(w).length));
+    if (depth === 1) continue;
+    const total = sum(family.map(effort)) || 1;
+    for (let l = 1, start = 0, done = 0; l <= depth; l++) {
+      const mine = family.filter((w) => chain(w).length === l);
+      done += sum(mine.map(effort));
+      // With fewer days than steps, neighbouring steps share a day.
+      const from = Math.min(start, days.length - 1);
+      const end = l === depth ? days.length : Math.max(from + 1, Math.min(days.length - (depth - l), Math.round((done / total) * days.length)));
+      for (const w of mine) out.set(w.item.key, days.slice(from, end));
+      start = end;
+    }
+  }
+  return out;
+}
+
+interface Job { minutes: number; units: number; allowed: string[]; perDay: Map<string, number> }
+/** Evens out days: the biggest pieces go first, always to the lightest day, then moves and swaps close what gap is left. */
+function level(jobs: Job[], load: Map<string, number>) {
+  const put = (j: Job, d: string, n: number) => { j.perDay.set(d, (j.perDay.get(d) ?? 0) + n); load.set(d, load.get(d)! + n * j.minutes); };
+  // Pieces with the fewest days to choose from can't make way for the others, so they go before them.
+  for (const j of [...jobs].sort((a, b) => a.allowed.length - b.allowed.length || b.minutes - a.minutes)) {
+    for (let i = 0; i < j.units; i++) put(j, minBy(j.allowed, (d) => load.get(d)! * 1000 + (j.perDay.get(d) ?? 0)), 1);
+  }
+  const days = [...new Set(jobs.flatMap((j) => j.allowed))];
+  if (days.length < 2) return;
+  for (let guard = 0; guard < 500; guard++) {
+    let best: { gain: number; run: () => void } | null = null;
+    const from = minBy(days, (d) => -load.get(d)!);
+    for (const a of jobs) {
+      if (!a.perDay.get(from)) continue;
+      for (const to of a.allowed) {
+        const gap = load.get(from)! - load.get(to)!;
+        // Shifting x minutes across a gap helps when 0 < x < gap, and most when x is half of it.
+        const consider = (x: number, run: () => void) => { const gain = x * (gap - x); if (x > 0 && gain > (best?.gain ?? 0)) best = { gain, run }; };
+        consider(a.minutes, () => { put(a, from, -1); put(a, to, 1); });
+        for (const b of jobs) if (b.perDay.get(to) && b.allowed.includes(from)) consider(a.minutes - b.minutes, () => { put(a, from, -1); put(a, to, 1); put(b, to, -1); put(b, from, 1); });
+      }
+    }
+    if (!best) break;
+    (best as { run: () => void }).run();
+  }
+}
+
 /**
  * Distributes items over a sprint. Deterministic, and the only place where work is divided:
  * AI output is never trusted for arithmetic.
@@ -140,8 +191,15 @@ export function schedule(input: ScheduleInput) {
       // One session per subtask, unless one is already there.
       for (const b of into) if (!already(b)) alloc[b] = 1;
     } else if (w.units >= into.length) {
-      // Level the item across blocks; earlier blocks take the remainder.
-      for (let i = 0; i < w.units; i++) alloc[minBy(into, (b) => already(b) + alloc[b])]++;
+      // Level the item across blocks; earlier blocks take the remainder. A block that has partly passed takes less.
+      const ahead = (b: number) => sum(w.mine.filter((t) => t.block === b && t.date >= today).map((t) => (t.segments ? size(t.segments) : t.units ?? 1)));
+      const portion = (b: number) => openDays[b - 1].length / chunks[b - 1].length;
+      const has = new Map(into.map((b) => [b, ahead(b)]));
+      for (let i = 0; i < w.units; i++) {
+        const b = minBy(into, (x) => (has.get(x)! + 1) / portion(x));
+        has.set(b, has.get(b)! + 1);
+        alloc[b]++;
+      }
     } else if (w.units) {
       // Fewer units than blocks: space them evenly, choosing the phase that lands on the lightest blocks.
       const stride = into.length / w.units;
@@ -171,7 +229,7 @@ export function schedule(input: ScheduleInput) {
     }
   }
 
-  // Step 2: place each block's portions on days, keeping within the daily limit where possible.
+  // Step 2: spread each block's portions over its days, so that every day carries about the same.
   const rank = { high: 0, medium: 1, low: 2 };
   const order = [...work].sort((a, b) =>
     depth(a.item.key) - depth(b.item.key)
@@ -181,30 +239,26 @@ export function schedule(input: ScheduleInput) {
   const overloaded = new Set<number>();
 
   for (const block of open) {
-    for (const w of order) {
-      const { item } = w;
-      let left = share.get(item.key)![block];
-      if (!left) continue;
-      let allowed = openDays[block - 1];
-      if (item.deadline) allowed = allowed.filter((d) => d <= item.deadline!);
-      if (!allowed.length) allowed = openDays[block - 1].slice(0, 1);
-      if (item.dependsOn) {
-        const ready = tasks.filter((t) => t.itemKey === item.dependsOn).reduce((m, t) => (t.date > m ? t.date : m), "");
+    const here = order.filter((w) => share.get(w.item.key)![block]);
+    const stages = stageDays(here, openDays[block - 1], (w) => share.get(w.item.key)![block] * w.item.minutesPerUnit);
+    const jobs = here.map((w) => {
+      let allowed = stages.get(w.item.key)!;
+      if (w.item.deadline) {
+        const inTime = allowed.filter((d) => d <= w.item.deadline!);
+        allowed = inTime.length ? inTime : openDays[block - 1].slice(0, 1);
+      }
+      if (w.item.dependsOn) {
+        const ready = tasks.filter((t) => t.itemKey === w.item.dependsOn).reduce((m, t) => (t.date > m ? t.date : m), "");
         const later = allowed.filter((d) => d >= ready);
-        allowed = later.length ? later : allowed.slice(-1);
+        allowed = later.length ? later : openDays[block - 1].slice(-1);
       }
-      const perDay = new Map<string, number>();
-      while (left > 0) {
-        const day = minBy(allowed, (d) => dayLoad.get(d)!);
-        const room = Math.floor((limit - dayLoad.get(day)!) / item.minutesPerUnit);
-        let n = Math.min(left, room);
-        if (n < 1) { n = 1; overloaded.add(block); }
-        perDay.set(day, (perDay.get(day) ?? 0) + n);
-        dayLoad.set(day, dayLoad.get(day)! + n * item.minutesPerUnit);
-        left -= n;
-      }
+      return { w, minutes: w.item.minutesPerUnit, units: share.get(w.item.key)![block], allowed, perDay: new Map<string, number>() };
+    });
+    level(jobs, dayLoad);
+    for (const { w: { item }, perDay } of jobs) {
       // Number the portions in day order so that ranges always move forward.
-      for (const [date, n] of [...perDay].sort(([a], [b]) => (a < b ? -1 : 1))) {
+      for (const [date, n] of [...perDay].filter(([, n]) => n).sort(([a], [b]) => (a < b ? -1 : 1))) {
+        if (dayLoad.get(date)! > limit) overloaded.add(block);
         let segments: Segment[] | null = null;
         if (item.kind === "range") {
           const [mine, rest] = take(cursor.get(item.key)!, n);
