@@ -129,7 +129,7 @@ object Sync {
 
 class SyncJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
-        Thread { val ok = Sync.run(applicationContext); jobFinished(params, !ok && params.jobId == 2) }.start()
+        Thread { val ok = Sync.run(applicationContext); Update.check(applicationContext); jobFinished(params, !ok && params.jobId == 2) }.start()
         return true
     }
     override fun onStopJob(params: JobParameters) = params.jobId == 2

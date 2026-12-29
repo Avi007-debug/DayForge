@@ -15,9 +15,11 @@ android {
         applicationId = "com.dayforge.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
         buildConfigField("String", "BASE_URL", "\"${property("dayforge.url")}\"")
+        buildConfigField("String", "REPO", "\"${property("dayforge.repo")}\"")
+        manifestPlaceholders["host"] = uri(property("dayforge.url")!!).host
     }
     buildFeatures { buildConfig = true }
     signingConfigs {

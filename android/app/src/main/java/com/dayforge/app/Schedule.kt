@@ -71,6 +71,7 @@ class FireReceiver : BroadcastReceiver() {
 class RestoreReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, intent: Intent) {
         Schedule.restore(c)
+        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) Notify.updated(c)
         if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) Sync.plan(c)
     }
 }
