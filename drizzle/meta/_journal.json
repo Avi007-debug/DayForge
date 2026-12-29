@@ -15,6 +15,13 @@
       "when": 1798477490708,
       "tag": "0001_drop_google_id",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798559017014,
+      "tag": "0002_share_own_work",
+      "breakpoints": true
     }
   ]
 }

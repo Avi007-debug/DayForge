@@ -236,6 +236,9 @@ export const groupMembers = pgTable("group_members", {
   role: text("role", { enum: ["owner", "admin", "member"] }).notNull(),
   notifyCompletions: boolean("notify_completions").notNull().default(true),
   notifyReminders: boolean("notify_reminders").notNull().default(true),
+  /** Opt-in, per group: members may read this person's own tasks or sprint, never change them. */
+  shareTasks: boolean("share_tasks").notNull().default(false),
+  shareSprint: boolean("share_sprint").notNull().default(false),
   joinedAt: createdAt(),
 }, (t) => [primaryKey({ columns: [t.groupId, t.userId] }), index().on(t.userId)]).enableRLS();
 
