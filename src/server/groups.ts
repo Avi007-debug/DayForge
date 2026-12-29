@@ -4,7 +4,7 @@ import { z } from "zod";
 import { completions, getDb, groupActivity, groupCompletions, groupMembers, groups, groupTasks, tasks, users } from "@/db";
 import { addDays, zoned } from "@/lib/dates";
 import { CATEGORY_IDS } from "@/lib/types";
-import type { User } from "./auth";
+import { allow, type User } from "./auth";
 import { randomToken } from "./crypto";
 import { HttpError, notFound } from "./http";
 import { notify } from "./notify";
@@ -128,6 +128,20 @@ export async function sharedWork(user: User, groupId: string, memberId: string) 
     name: owner.name, today, shareTasks, shareSprint, tasks: list?.map(brief) ?? [],
     sprint: s && { name: s.name, startDate: s.startDate, endDate: s.endDate, days: s.days, progress: s.progress, tasks: s.tasks.map(brief) },
   };
+}
+
+/** Only about work the member chose to share, and at most a few times a day, so it can't become spam. */
+export async function nudge(user: User, groupId: string, memberId: string) {
+  if (memberId === user.id) throw new HttpError(400, "You can't nudge yourself.");
+  const work = await sharedWork(user, groupId, memberId);
+  const open = (work.shareTasks ? work.tasks : work.sprint?.tasks ?? []).filter((t) => t.date === work.today && !t.done);
+  if (!open.length) throw new HttpError(409, `${work.name} has nothing left to do today.`);
+  const [them] = await (await getDb()).select({ prefs: users.notificationPrefs }).from(users).where(eq(users.id, memberId));
+  if (!them?.prefs.groups) throw new HttpError(409, `${work.name} has turned off group notifications.`);
+  const day = 86_400;
+  if (!(await allow(`nudge:${user.id}:${memberId}`, 3, day))) throw new HttpError(429, `You've nudged ${work.name} 3 times today. Try again tomorrow.`);
+  if (!(await allow(`nudged:${memberId}`, 10, day))) throw new HttpError(429, `${work.name} has had enough nudges for today.`);
+  await notify(memberId, { kind: "group", title: `${user.name} nudged you`, body: `${open.length === 1 ? "1 task" : `${open.length} tasks`} left today: ${open[0].title}${open.length > 1 ? ` and ${open.length - 1} more` : ""}`, url: "/", tag: `nudge-${user.id}` });
 }
 
 export async function groupTask(groupId: string, taskId: string) {
