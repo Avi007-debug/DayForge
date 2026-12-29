@@ -44,7 +44,7 @@ async function saveAll() {
       await files.put(path, r.clone());
     }
     // Scripts name the parts that load on demand, such as the calendar.
-    if (path.endsWith(".js")) await Promise.all([...(await r.text()).matchAll(/["'](static\/chunks\/[^"'\s]+\.(?:js|css))["']/g)].map((m) => add(`/_next/${m[1]}`)));
+    if (path.endsWith(".js")) await Promise.all([...(await r.text()).matchAll(/["'](static\/[^"'\s]+\.(?:js|css))["']/g)].map((m) => add(`/_next/${m[1]}`)));
     if (path.endsWith(".css")) await Promise.all([...(await r.text()).matchAll(/url\(["']?([^"')]+\.woff2)/g)].map((m) => add(new URL(m[1], location.origin + path).pathname)));
   };
   for (const path of PAGES) {
