@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, groupMembers } from "@/db";
-import { log, membership } from "@/server/groups";
+import { log, membership, sharedWork } from "@/server/groups";
 import { api, HttpError, notFound } from "@/server/http";
 
 async function target(groupId: string, userId: string) {
@@ -11,12 +11,15 @@ async function target(groupId: string, userId: string) {
 }
 const row = (g: string, u: string) => and(eq(groupMembers.groupId, g), eq(groupMembers.userId, u));
 
-export const PATCH = api(z.object({ role: z.enum(["owner", "admin", "member"]), notifyCompletions: z.boolean(), notifyReminders: z.boolean() }).partial(), async ({ user, params, body }) => {
+export type SharedWork = Awaited<ReturnType<typeof sharedWork>>;
+/** The tasks and sprint this member chose to show the group. */
+export const GET = api(null, async ({ user, params }) => sharedWork(user, params.id, params.userId));
+export const PATCH = api(z.object({ role: z.enum(["owner", "admin", "member"]), notifyCompletions: z.boolean(), notifyReminders: z.boolean(), shareTasks: z.boolean(), shareSprint: z.boolean() }).partial(), async ({ user, params, body }) => {
   const { role, ...prefs } = body;
   const db = await getDb();
   await membership(user, params.id);
   if (Object.keys(prefs).length) {
-    if (params.userId !== user.id) throw new HttpError(403, "You can only change your own notifications.");
+    if (params.userId !== user.id) throw new HttpError(403, "You can only change your own settings.");
     await db.update(groupMembers).set(prefs).where(row(params.id, user.id));
   }
   if (role) {

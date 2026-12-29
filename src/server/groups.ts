@@ -8,7 +8,8 @@ import type { User } from "./auth";
 import { randomToken } from "./crypto";
 import { HttpError, notFound } from "./http";
 import { notify } from "./notify";
-import { streakFrom } from "./tasks";
+import { activeSprint, sprintView } from "./sprints";
+import { listTasks, localToday, streakFrom } from "./tasks";
 
 export const groupSchema = z.object({ name: z.string().trim().min(1, "Give the group a name.").max(60), description: z.string().trim().max(300) });
 export const groupTaskSchema = z.object({
@@ -72,7 +73,7 @@ export async function groupView(user: User, groupId: string) {
   const db = await getDb();
   const [[group], members, list, activity] = await Promise.all([
     db.select().from(groups).where(eq(groups.id, groupId)),
-    db.select({ userId: users.id, name: users.name, role: groupMembers.role, share: users.shareProgress, timezone: users.timezone }).from(groupMembers).innerJoin(users, eq(users.id, groupMembers.userId)).where(eq(groupMembers.groupId, groupId)).orderBy(asc(groupMembers.joinedAt)),
+    db.select({ userId: users.id, name: users.name, role: groupMembers.role, shareTasks: groupMembers.shareTasks, shareSprint: groupMembers.shareSprint, share: users.shareProgress, timezone: users.timezone }).from(groupMembers).innerJoin(users, eq(users.id, groupMembers.userId)).where(eq(groupMembers.groupId, groupId)).orderBy(asc(groupMembers.joinedAt)),
     db.select().from(groupTasks).where(and(eq(groupTasks.groupId, groupId), gte(groupTasks.dueAt, new Date(Date.now() - 30 * 864e5)))).orderBy(asc(groupTasks.dueAt)),
     db.select({ id: groupActivity.id, text: groupActivity.text, createdAt: groupActivity.createdAt, name: users.name }).from(groupActivity).leftJoin(users, eq(users.id, groupActivity.userId)).where(eq(groupActivity.groupId, groupId)).orderBy(desc(groupActivity.createdAt)).limit(30),
   ]);
@@ -80,7 +81,7 @@ export async function groupView(user: User, groupId: string) {
   const done = list.length ? (await db.select().from(groupCompletions).where(inArray(groupCompletions.groupTaskId, list.map((t) => t.id)))).filter((c) => ids.has(c.userId)) : [];
   const days = new Set((await db.select({ at: groupCompletions.completedAt }).from(groupCompletions).innerJoin(groupTasks, eq(groupTasks.id, groupCompletions.groupTaskId)).where(eq(groupTasks.groupId, groupId))).map((c) => zoned(group.timezone, c.at).date));
 
-  // Members who share progress expose only counts, never the content of their private tasks.
+  // This view carries only counts. The content of private tasks comes from sharedWork, for members who opted in.
   const sharing = members.filter((m) => m.share);
   const oldest = addDays(zoned("UTC").date, -120);
   const [history, today] = sharing.length ? await Promise.all([
@@ -90,7 +91,7 @@ export async function groupView(user: User, groupId: string) {
 
   return {
     id: group.id, name: group.name, description: group.description,
-    inviteCode: group.inviteCode, role: me.role, me: { userId: user.id, notifyCompletions: me.notifyCompletions, notifyReminders: me.notifyReminders },
+    inviteCode: group.inviteCode, role: me.role, me: { userId: user.id, notifyCompletions: me.notifyCompletions, notifyReminders: me.notifyReminders, shareTasks: me.shareTasks, shareSprint: me.shareSprint },
     streak: streakFrom(days, zoned(group.timezone).date),
     progress: list.length ? Math.round((done.length / (list.length * members.length)) * 100) : 0,
     tasks: list.map((t) => ({ id: t.id, title: t.title, description: t.description, category: t.category, dueAt: t.dueAt, remindAt: t.remindAt, createdBy: t.createdBy, doneBy: done.filter((c) => c.groupTaskId === t.id).map((c) => c.userId) })),
@@ -103,6 +104,29 @@ export async function groupView(user: User, groupId: string) {
       };
     }),
     activity,
+  };
+}
+
+const HISTORY_DAYS = 6;
+/** What a member chose to show this group. Read only, and without notes, descriptions, subtasks or prompts. */
+export async function sharedWork(user: User, groupId: string, memberId: string) {
+  await membership(user, groupId);
+  const db = await getDb();
+  const [row] = await db.select({ owner: users, shareTasks: groupMembers.shareTasks, shareSprint: groupMembers.shareSprint }).from(groupMembers)
+    .innerJoin(users, eq(users.id, groupMembers.userId)).where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, memberId)));
+  if (!row) throw notFound("Member");
+  const { owner, shareTasks, shareSprint } = row;
+  if (!shareTasks && !shareSprint) throw new HttpError(403, `${owner.name} isn't sharing their own work with this group.`);
+  const today = localToday(owner);
+  const brief = (t: typeof tasks.$inferSelect) => ({ id: t.id, title: t.title, category: t.category, date: t.date, startTime: t.startTime, minutes: t.durationMinutes, done: !!t.completedAt });
+  const [list, active] = await Promise.all([
+    shareTasks ? listTasks(owner, addDays(today, -HISTORY_DAYS), today) : null,
+    shareSprint ? activeSprint(owner.id) : null,
+  ]);
+  const s = active && await sprintView(active);
+  return {
+    name: owner.name, today, shareTasks, shareSprint, tasks: list?.map(brief) ?? [],
+    sprint: s && { name: s.name, startDate: s.startDate, endDate: s.endDate, days: s.days, progress: s.progress, tasks: s.tasks.map(brief) },
   };
 }
 
