@@ -8,3 +8,5 @@ node_modules
 next-env.d.ts
 .vercel
 .DS_Store
+# Signing key and other private copies. Never commit.
+/backup/
