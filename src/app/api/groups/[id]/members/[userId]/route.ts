@@ -14,7 +14,7 @@ const row = (g: string, u: string) => and(eq(groupMembers.groupId, g), eq(groupM
 export type SharedWork = Awaited<ReturnType<typeof sharedWork>>;
 /** The tasks and sprint this member chose to show the group. */
 export const GET = api(null, async ({ user, params }) => sharedWork(user, params.id, params.userId));
-export const PATCH = api(z.object({ role: z.enum(["owner", "admin", "member"]), notifyCompletions: z.boolean(), notifyReminders: z.boolean(), shareTasks: z.boolean(), shareSprint: z.boolean() }).partial(), async ({ user, params, body }) => {
+export const PATCH = api(z.object({ role: z.enum(["owner", "admin", "member"]), notifyCompletions: z.boolean(), notifyReminders: z.boolean(), shareTasks: z.boolean(), shareSprint: z.boolean(), shareWeek: z.boolean() }).partial(), async ({ user, params, body }) => {
   const { role, ...prefs } = body;
   const db = await getDb();
   await membership(user, params.id);

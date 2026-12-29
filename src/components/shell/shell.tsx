@@ -1,5 +1,5 @@
 "use client";
-import { AlarmClock, CalendarDays, Home, KeyRound, LogOut, Moon, Plus, Settings, Sun, Target, Users } from "lucide-react";
+import { AlarmClock, CalendarDays, ChartColumn, Home, KeyRound, LogOut, Moon, Plus, Settings, Sun, Target, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
@@ -21,7 +21,7 @@ import { NotificationBell } from "./notification-bell";
 const NAV = [
   { href: "/", label: "Today", icon: Home }, { href: "/calendar", label: "Calendar", icon: CalendarDays },
   { href: "/sprint", label: "Sprint", icon: Target }, { href: "/groups", label: "Groups", icon: Users },
-  { href: "/reminders", label: "Reminders", icon: AlarmClock }, { href: "/settings", label: "Settings", icon: Settings },
+  { href: "/reminders", label: "Reminders", icon: AlarmClock }, { href: "/review", label: "Review", icon: ChartColumn }, { href: "/settings", label: "Settings", icon: Settings },
 ];
 const isActive = (path: string, href: string) => (href === "/" ? path === "/" : path.startsWith(href));
 async function signOut() { await request("/api/auth/logout", "POST").catch(() => {}); localStorage.removeItem("theme"); window.location.href = "/login"; }
@@ -83,6 +83,7 @@ function Frame({ me, children }: { me: Me; children: ReactNode }) {
           <Menu trigger={<button className="ml-1 rounded-lg" aria-label="Account menu"><Avatar name={me.name} className="size-9" /></button>}>
             <div className="px-2.5 py-2"><p className="font-semibold">{me.name}</p><p className="max-w-56 truncate text-sm text-muted">{me.email}</p></div>
             <MenuItem asChild className="md:hidden"><Link href="/reminders"><AlarmClock /> Reminders</Link></MenuItem>
+            <MenuItem asChild className="md:hidden"><Link href="/review"><ChartColumn /> Weekly review</Link></MenuItem>
             <MenuItem asChild><Link href="/settings"><Settings /> Settings</Link></MenuItem>
             <MenuItem asChild><Link href="/settings#ai"><KeyRound /> Your AI keys</Link></MenuItem>
             <MenuItem onSelect={() => void signOut()}><LogOut /> Sign out</MenuItem>

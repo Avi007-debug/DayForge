@@ -256,6 +256,8 @@ export const groupMembers = pgTable("group_members", {
   /** Opt-in, per group: members may read this person's own tasks or sprint, never change them. */
   shareTasks: boolean("share_tasks").notNull().default(false),
   shareSprint: boolean("share_sprint").notNull().default(false),
+  /** Opt-in: this person's finished time and task count appear on the group's weekly leaderboard. */
+  shareWeek: boolean("share_week").notNull().default(false),
   joinedAt: createdAt(),
 }, (t) => [primaryKey({ columns: [t.groupId, t.userId] }), index().on(t.userId)]).enableRLS();
 

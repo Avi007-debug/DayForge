@@ -62,6 +62,7 @@ async function planning({ base, ok, page, shot, button }) {
   ok("missed work can be moved or dropped", await page.getByRole("button", { name: /^Revise graphs/ }).count() === 1 && await page.getByText("Old mock test").count() === 0);
   await button("Start timer for Revise graphs").click(); const timer = page.getByRole("region", { name: "Focus timer" }); await timer.getByText("Revise graphs").waitFor(); await page.goto(`${base}/calendar`); await timer.getByText(/^00:0[1-9]/).waitFor(); await page.goto(`${base}/`); await timer.waitFor(); await shot("06c-timer");
   await timer.getByRole("button", { name: "Done" }).click(); await timer.waitFor({ state: "detached" }); ok("the timer follows you and Done finishes the task", await page.getByRole("checkbox", { name: "Complete Revise graphs" }).isChecked());
+  await page.goto(`${base}/review`); await page.getByText(/of \d+ planned tasks? done/).waitFor(); await page.getByRole("progressbar", { name: /Miscellaneous/ }).waitFor(); await shot("06d-review"); await page.goto(`${base}/`); await page.locator("blockquote").waitFor();
   ok("quote names the target package", /₹20 LPA/.test(await page.locator("blockquote").innerText()));
 
   await page.goto(`${base}/calendar`); const ev = page.locator(".fc-daygrid-event", { hasText: /CSES|System|VC|Binary/ }).last(); await ev.waitFor(); await shot("07-week");
@@ -82,7 +83,7 @@ async function planning({ base, ok, page, shot, button }) {
   ok("dark theme persists", await page.evaluate(() => document.documentElement.classList.contains("dark"))); await shot("14-today-dark");
   await page.goto(`${base}/calendar`); await page.locator(".fc-event").first().waitFor(); await shot("15-week-dark");
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const p of ["", "calendar", "sprint", "groups", "reminders", "settings"]) {
+  for (const p of ["", "calendar", "sprint", "groups", "reminders", "review", "settings"]) {
     await page.goto(`${base}/${p}`); await page.locator("h1").first().waitFor(); await page.waitForTimeout(500);
     const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); ok(`/${p} fits a phone`, over <= 0, over);
     if (p === "calendar") await button("Switch between light and dark theme").click();
@@ -100,6 +101,7 @@ async function alarmsAndGroups({ base, ok, page, shot, button }) {
   await page.goto(`${base}/groups`); await button("New group").click(); await page.getByLabel("Name").fill("DSA Grind"); await button("Create group").click();
   await page.waitForURL(/groups\/.+/); await button("Shared task").click(); await page.getByLabel("Title").fill("Complete 10 Binary Search questions"); await button("Add for everyone").click();
   await page.getByRole("checkbox", { name: /I've done/ }).click(); await page.getByText("100% of shared work done").waitFor(); ok("group task completes", true); await shot("09-group");
+  await page.getByRole("switch", { name: /Join the leaderboard/ }).click(); await page.getByRole("list").getByText("Dev Shah (you)").last().waitFor(); await shot("09a-board");
   await page.evaluate(async () => { for (const [title, ago] of [["Solve 5 graph problems", 0], ["Mock interview", 1]]) await fetch("/api/tasks", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title, date: new Date(Date.now() + 5.5 * 36e5 - ago * 864e5).toISOString().slice(0, 10) }) }); });
   await page.getByRole("switch", { name: /Show my daily tasks/ }).click(); await button("View what your group sees").click();
   const seen = page.getByRole("dialog"); await seen.getByText("Solve 5 graph problems").waitFor(); await seen.getByText("1 missed").click(); await seen.getByText("Mock interview").waitFor(); await shot("09b-shared-work");

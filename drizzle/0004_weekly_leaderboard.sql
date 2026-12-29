@@ -1,0 +1,1 @@
+ALTER TABLE "group_members" ADD COLUMN "share_week" boolean DEFAULT false NOT NULL;

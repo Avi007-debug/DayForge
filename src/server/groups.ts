@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, gte, inArray, lt } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { completions, getDb, groupActivity, groupCompletions, groupMembers, groups, groupTasks, tasks, users } from "@/db";
 import { addDays, zoned } from "@/lib/dates";
@@ -8,6 +8,7 @@ import { allow, type User } from "./auth";
 import { randomToken } from "./crypto";
 import { HttpError, notFound } from "./http";
 import { notify } from "./notify";
+import { weekStartOf } from "./review";
 import { activeSprint, sprintView } from "./sprints";
 import { listTasks, localToday, streakFrom } from "./tasks";
 
@@ -73,7 +74,7 @@ export async function groupView(user: User, groupId: string) {
   const db = await getDb();
   const [[group], members, list, activity] = await Promise.all([
     db.select().from(groups).where(eq(groups.id, groupId)),
-    db.select({ userId: users.id, name: users.name, role: groupMembers.role, shareTasks: groupMembers.shareTasks, shareSprint: groupMembers.shareSprint, share: users.shareProgress, timezone: users.timezone }).from(groupMembers).innerJoin(users, eq(users.id, groupMembers.userId)).where(eq(groupMembers.groupId, groupId)).orderBy(asc(groupMembers.joinedAt)),
+    db.select({ userId: users.id, name: users.name, role: groupMembers.role, shareTasks: groupMembers.shareTasks, shareSprint: groupMembers.shareSprint, shareWeek: groupMembers.shareWeek, share: users.shareProgress, timezone: users.timezone }).from(groupMembers).innerJoin(users, eq(users.id, groupMembers.userId)).where(eq(groupMembers.groupId, groupId)).orderBy(asc(groupMembers.joinedAt)),
     db.select().from(groupTasks).where(and(eq(groupTasks.groupId, groupId), gte(groupTasks.dueAt, new Date(Date.now() - 30 * 864e5)))).orderBy(asc(groupTasks.dueAt)),
     db.select({ id: groupActivity.id, text: groupActivity.text, createdAt: groupActivity.createdAt, name: users.name }).from(groupActivity).leftJoin(users, eq(users.id, groupActivity.userId)).where(eq(groupActivity.groupId, groupId)).orderBy(desc(groupActivity.createdAt)).limit(30),
   ]);
@@ -89,9 +90,16 @@ export async function groupView(user: User, groupId: string) {
     db.select({ userId: tasks.userId, date: tasks.date, completedAt: tasks.completedAt, spilledAt: tasks.spilledAt }).from(tasks).where(and(inArray(tasks.userId, sharing.map((m) => m.userId)), gte(tasks.date, addDays(zoned("UTC").date, -1)), lt(tasks.date, addDays(zoned("UTC").date, 2)))),
   ]) : [[], []];
 
+  // The weekly leaderboard, Monday to Sunday, for members who joined it.
+  const racing = members.filter((m) => m.shareWeek);
+  const totals = racing.length ? await db.select({ userId: completions.userId, tasks: sql<number>`count(*)::int`, minutes: sql<number>`sum(coalesce(${completions.actualMinutes}, ${completions.minutes}))::int` })
+    .from(completions).where(and(inArray(completions.userId, racing.map((m) => m.userId)), gte(completions.localDate, weekStartOf(zoned(group.timezone).date, 1)))).groupBy(completions.userId) : [];
+  const board = racing.map((m) => ({ userId: m.userId, name: m.name, minutes: 0, tasks: 0, ...totals.find((t) => t.userId === m.userId) })).sort((a, b) => b.minutes - a.minutes || b.tasks - a.tasks);
+
   return {
+    board,
     id: group.id, name: group.name, description: group.description,
-    inviteCode: group.inviteCode, role: me.role, me: { userId: user.id, notifyCompletions: me.notifyCompletions, notifyReminders: me.notifyReminders, shareTasks: me.shareTasks, shareSprint: me.shareSprint },
+    inviteCode: group.inviteCode, role: me.role, me: { userId: user.id, notifyCompletions: me.notifyCompletions, notifyReminders: me.notifyReminders, shareTasks: me.shareTasks, shareSprint: me.shareSprint, shareWeek: me.shareWeek },
     streak: streakFrom(days, zoned(group.timezone).date),
     progress: list.length ? Math.round((done.length / (list.length * members.length)) * 100) : 0,
     tasks: list.map((t) => ({ id: t.id, title: t.title, description: t.description, category: t.category, dueAt: t.dueAt, remindAt: t.remindAt, createdBy: t.createdBy, doneBy: done.filter((c) => c.groupTaskId === t.id).map((c) => c.userId) })),

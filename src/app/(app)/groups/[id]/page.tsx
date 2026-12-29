@@ -8,7 +8,7 @@ import { SharedWorkDialog } from "@/components/groups/shared-work";
 import { timeAgo } from "@/components/shell/notification-bell";
 import { Avatar, Bar, Button, Checkbox, Empty, ErrorNote, Field, Input, Loading, Menu, MenuItem, Modal, PageHeader, Select, SwitchRow, Textarea } from "@/components/ui";
 import { act, request, useApi, useMe } from "@/lib/client";
-import { addDays, formatDate, formatTime, toInstant, zoned } from "@/lib/dates";
+import { addDays, formatDate, formatDuration, formatTime, toInstant, zoned } from "@/lib/dates";
 import { native } from "@/lib/native";
 import { CATEGORIES, categoryOf } from "@/lib/types";
 import { cn, plural } from "@/lib/utils";
@@ -66,6 +66,9 @@ export default function GroupPage() {
                   </Menu>}
                 </li>);
             })}</ul></section>
+          <section aria-labelledby="board"><h2 id="board" className="mb-1">This week&apos;s leaderboard</h2>
+            {g.board.length > 0 && <ol className="mb-1 divide-y rounded-xl border bg-surface">{g.board.map((b, i) => <li key={b.userId} className="tnum flex items-center gap-3 px-4 py-2.5"><span className="w-4 font-bold text-strong">{i + 1}</span><span className="min-w-0 flex-1 truncate font-medium">{b.name}{b.userId === me.id && " (you)"}</span><span className="text-sm text-muted">{formatDuration(b.minutes)}, {plural(b.tasks, "task")}</span></li>)}</ol>}
+            <SwitchRow label="Join the leaderboard" hint="Shows the time and number of tasks you finished since Monday, never what they are." checked={g.me.shareWeek} onCheckedChange={(v) => void act(() => request(`${url}/members/${me.id}`, "PATCH", { shareWeek: v }), v ? "You're on the leaderboard" : "You left the leaderboard")} /></section>
           <section aria-labelledby="share"><h2 id="share" className="mb-1">Share your own work</h2>
             <p className="mb-1 text-sm text-muted">Let this group see what you planned and what you missed. They can look and nudge you, but not change anything. Your notes stay private.</p>
             <SwitchRow label="Show my daily tasks" hint="Today and the last 6 days" checked={g.me.shareTasks} onCheckedChange={(v) => void act(() => request(`${url}/members/${me.id}`, "PATCH", { shareTasks: v }), v ? "Your group can now see your daily tasks" : "Your daily tasks are hidden")} />

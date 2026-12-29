@@ -126,8 +126,8 @@ export function Ring({ value, size = 92, stroke = 9, children, label }: { value:
     </div>
   );
 }
-export const Bar = ({ value, label, className }: { value: number; label: string; className?: string }) => (
-  <div role="progressbar" aria-label={label} aria-valuenow={value} aria-valuemin={0} aria-valuemax={100} className={cn("h-2 overflow-hidden rounded-full bg-track", className)}><div className="h-full rounded-full bg-primary transition-[width] duration-500" style={{ width: `${value}%` }} /></div>
+export const Bar = ({ value, label, className, color }: { value: number; label: string; className?: string; color?: string }) => (
+  <div role="progressbar" aria-label={label} aria-valuenow={value} aria-valuemin={0} aria-valuemax={100} className={cn("h-2 overflow-hidden rounded-full bg-track", className)}><div className="h-full rounded-full bg-primary transition-[width] duration-500" style={{ width: `${value}%`, background: color }} /></div>
 );
 export const Avatar = ({ name, className }: { name: string; className?: string }) => (
   <span aria-hidden className={cn("grid size-8 shrink-0 place-items-center rounded-lg bg-track text-xs font-bold text-strong", className)}>{name.split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("")}</span>

@@ -1,5 +1,5 @@
 "use client";
-import { ArrowRight, Plus, RefreshCw } from "lucide-react";
+import { ArrowRight, ChartColumn, Plus, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -83,6 +83,7 @@ export default function Today() {
           <section aria-labelledby="sprint-h">
             <div className="mb-3 flex items-center justify-between"><h2 id="sprint-h">Current sprint</h2>{data.sprint && <Button asChild size="sm" variant="ghost"><Link href="/sprint">Open <ArrowRight /></Link></Button>}</div>
             {data.sprint ? <SprintSummary sprint={data.sprint} today={data.today} /> : <Empty title="No sprint yet" action={<Button asChild variant="outline"><Link href="/sprint">Plan a sprint</Link></Button>}>Describe your work and get a day-by-day plan.</Empty>}
+            <Button asChild variant="outline" className="mt-3 w-full"><Link href="/review"><ChartColumn /> Weekly review</Link></Button>
           </section>
         </aside>
       </div>

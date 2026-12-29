@@ -127,6 +127,8 @@ export async function api(base, mock, ok) {
   await c.raw("/api/focus", "POST", { taskId: q4, at: ago(45) }); await c.raw(`/api/tasks/${q3}/complete`, "POST", { done: true }); await c.raw(`/api/tasks/${q4}/complete`, "POST", { done: true });
   const paced = (await c.raw("/api/sprints/preview", "POST", { prompt: "CSES 20-30", includeSpillover: false })).data.plan;
   ok("new plans use the time tasks really took", paced.items[0].minutesPerUnit === 50 && /based on your focus timer/.test(paced.notes[0]), [paced.items, paced.notes]);
+  const review = (await c.raw("/api/review")).data, sumOf = (list, k) => list.reduce((n, x) => n + x[k], 0);
+  ok("the weekly review adds up", review.from <= d && review.to >= d && review.finished.count === 4 && sumOf(review.categories, "minutes") === review.finished.minutes && review.finished.minutes === 40 + 50 + 240 + 45 && sumOf(review.days, "minutes") === review.planned.minutes && review.pace[0].title === "CSES" && review.pace[0].actual === 375, review);
   ok("bad input is explained", (await b.raw("/api/tasks", "POST", { title: "", date: d })).data.error === "Give the task a title.");
 
   // Groups.
@@ -143,6 +145,10 @@ export async function api(base, mock, ok) {
   ok("private tasks don't leak to the group", !JSON.stringify(gv).includes("Gym") && gv.members[1].personal.total > 0, gv.members);
   await b.raw("/api/me", "PATCH", { shareProgress: false });
   ok("progress sharing can be turned off", (await a.raw(`/api/groups/${g}`)).data.members[1].personal === null);
+  // Leaderboard.
+  const board = async () => (await a.raw(`/api/groups/${g}`)).data.board, race = (who, m) => who.raw(`/api/groups/${g}/members/${m.id}`, "PATCH", { shareWeek: true });
+  const nobody = await board(), forced = await race(a, b); await race(b, b); const alone = await board(); await race(a, a);
+  ok("the leaderboard shows only members who joined it", !nobody.length && forced.status === 403 && alone.map((x) => x.userId).join() === b.id && alone[0].tasks === 1 && (await board()).length === 2, { nobody, alone });
   // Showing your own work to a group.
   const work = (who, m) => who.raw(`/api/groups/${g}/members/${m.id}`), choose = (who, m, set) => who.raw(`/api/groups/${g}/members/${m.id}`, "PATCH", set);
   const own = (await b.raw("/api/tasks", "POST", { title: "Read OS notes", notes: "secret-note", description: "secret-description", subtasks: [{ title: "secret-step" }], date: ist().date })).data.id;

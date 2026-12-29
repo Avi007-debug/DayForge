@@ -29,6 +29,13 @@
       "when": 1798566792541,
       "tag": "0003_focus_timer",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798566864380,
+      "tag": "0004_weekly_leaderboard",
+      "breakpoints": true
     }
   ]
 }
