@@ -114,6 +114,11 @@ export async function api(base, mock, ok) {
   ok("notes, descriptions and subtasks stay private", !/secret-/.test(seen.text), seen.text);
   ok("shared tasks can only be viewed", (await a.raw(`/api/tasks/${own}/complete`, "POST", { done: true })).status === 404 && (await a.raw(`/api/tasks/${own}`, "DELETE")).status === 404);
   ok("outsiders can't see shared work", (await work(c, b)).status === 404 && (await work(a, c)).status === 404);
+  const poke = (who, m) => who.raw(`/api/groups/${g}/members/${m.id}/nudge`, "POST");
+  ok("only members can nudge, and only people who share", (await poke(c, b)).status === 404 && (await poke(b, a)).status === 403 && (await poke(b, b)).status === 400);
+  const pokes = []; for (let i = 0; i < 4; i++) pokes.push((await poke(a, b)).status);
+  const got = (await b.raw("/api/notifications")).data.items.filter((n) => /asha nudged you/.test(n.title));
+  ok("nudges arrive and stop after 3 a day", pokes.join() === "200,200,200,429" && got.length === 3 && /left today: /.test(got[0].body), { pokes, got });
   await choose(a, a, { shareSprint: true });
   const plan = await work(b, a);
   ok("a sprint can be shared without daily tasks or prompts", plan.data.sprint?.tasks.length > 0 && !plan.data.tasks.length && !/prompts|constraints/.test(plan.text), plan.data);
