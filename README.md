@@ -58,6 +58,12 @@ Supabase is used as the Postgres database. Sign-in is handled by the app, so it 
 
 No website can ring like the phone's own clock while closed. The Android app below can. On iPhone and iPad, notifications work only after **Share > Add to Home Screen**. Push also needs HTTPS, except on `localhost`.
 
+## Working offline
+
+After one visit while signed in, every screen opens without a connection and shows what it last loaded. Tasks can be added, edited, ticked off, deleted and timed; the changes wait on the device and are sent in order on reconnecting. Planning, groups, alarms and settings need a connection to change. Signing out removes everything saved on the device.
+
+`src/lib/offline.ts` keeps the data and the queue, `src/lib/offline-changes.ts` works out what a change does to saved data, and `public/sw.js` keeps the pages. This is off under `npm run dev`; use `npm run build && npm start` to try it.
+
 ## Android app
 
 `android/` is a small Kotlin app with no added libraries. It shows the live site, and rings alarms and task reminders through Android itself, so they work with the app closed, the phone locked, no connection, or after a restart.

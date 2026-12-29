@@ -2,11 +2,13 @@
 import { AlarmClock, CalendarDays, ChartColumn, Home, KeyRound, LogOut, Moon, Plus, Settings, Sun, Target, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { SWRConfig, mutate } from "swr";
 import type { Me } from "@/app/api/me/route";
 import { refresh, request, saveMe, useApi } from "@/lib/client";
 import { formatDate, zoned } from "@/lib/dates";
+import { forgetAll, restore, saveAhead } from "@/lib/offline";
+import { registerWorker } from "@/lib/worker";
 import { applyTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { Footer } from "../footer";
@@ -16,6 +18,7 @@ import { TaskEditorProvider, useTaskEditor } from "../tasks/editor";
 import { FocusBar } from "../tasks/focus";
 import { Avatar, Button, ErrorNote, Menu, MenuItem } from "../ui";
 import { AlarmRinger } from "./alarm-ringer";
+import { OfflineBanner } from "./offline-banner";
 import { NotificationBell } from "./notification-bell";
 
 const NAV = [
@@ -24,17 +27,28 @@ const NAV = [
   { href: "/reminders", label: "Reminders", icon: AlarmClock }, { href: "/review", label: "Review", icon: ChartColumn }, { href: "/settings", label: "Settings", icon: Settings },
 ];
 const isActive = (path: string, href: string) => (href === "/" ? path === "/" : path.startsWith(href));
-async function signOut() { await request("/api/auth/logout", "POST").catch(() => {}); localStorage.removeItem("theme"); window.location.href = "/login"; }
+async function signOut() { await request("/api/auth/logout", "POST").catch(() => {}); forgetAll(); localStorage.removeItem("theme"); localStorage.removeItem("saved-pages"); window.location.href = "/login"; }
 
 export function Shell({ children }: { children: ReactNode }) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => { void restore().catch(() => {}).then(() => setReady(true)); }, []);
+  if (!ready) return <Splash />;
   return <SWRConfig value={{ revalidateOnFocus: true, dedupingInterval: 1500 }}><Gate>{children}</Gate></SWRConfig>;
 }
+
+const Splash = () => <div role="status" aria-label="Loading" className="grid min-h-dvh place-items-center"><Logo className="h-12 animate-pulse" /></div>;
+const SAVE_EVERY = 6 * 36e5;
 
 /** Loads the profile once, so that everything inside can rely on it. */
 function Gate({ children }: { children: ReactNode }) {
   const { data: me, error, mutate: retry } = useApi<Me>("/api/me");
   const theme = me?.theme;
   useEffect(() => { if (theme) applyTheme(theme); }, [theme]);
+  // Saved data must never be shown to someone else who signs in on this device.
+  const owner = useRef(me?.id);
+  useEffect(() => { if (!me) return; if (owner.current && owner.current !== me.id) { forgetAll(); location.reload(); } owner.current = me.id; }, [me]);
+  const id = me?.id;
+  useEffect(() => { if (id) saveAhead(); }, [id]);
   useEffect(() => {
     const media = matchMedia("(prefers-color-scheme: dark)");
     const follow = () => { if (localStorage.theme === "system") applyTheme("system"); };
@@ -43,12 +57,16 @@ function Gate({ children }: { children: ReactNode }) {
   }, []);
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;
-    navigator.serviceWorker.register("/sw.js").catch(() => {});
-    const onMessage = () => void refresh();
+    const save = async () => {
+      if (Date.now() - Number(localStorage.getItem("saved-pages") ?? 0) < SAVE_EVERY) return;
+      (await navigator.serviceWorker.ready).active?.postMessage("save");
+    };
+    registerWorker().then(save).catch(() => {});
+    const onMessage = (e: MessageEvent) => { if (e.data === "saved") localStorage.setItem("saved-pages", String(Date.now())); else void refresh(); };
     navigator.serviceWorker.addEventListener("message", onMessage);
     return () => navigator.serviceWorker.removeEventListener("message", onMessage);
   }, []);
-  if (!me) return error ? <div className="mx-auto max-w-md p-6 pt-24"><ErrorNote error={error} retry={() => retry()} /></div> : <div role="status" aria-label="Loading" className="grid min-h-dvh place-items-center"><Logo className="h-12 animate-pulse" /></div>;
+  if (!me) return error ? <div className="mx-auto max-w-md p-6 pt-24"><ErrorNote error={error} retry={() => retry()} /></div> : <Splash />;
   return <TaskEditorProvider><Frame me={me}>{children}</Frame><AlarmRinger /></TaskEditorProvider>;
 }
 
@@ -90,6 +108,7 @@ function Frame({ me, children }: { me: Me; children: ReactNode }) {
           </Menu>
         </div>
         <FocusBar />
+        <OfflineBanner />
       </header>
 
       <UpdateBanner />

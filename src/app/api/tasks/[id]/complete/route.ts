@@ -1,4 +1,5 @@
 import { z } from "zod";
 import { api } from "@/server/http";
 import { completeTask } from "@/server/tasks";
-export const POST = api(z.object({ done: z.boolean() }), async ({ user, params, body }) => completeTask(user, params.id, body.done));
+import { happenedAt, zAt } from "@/server/when";
+export const POST = api(z.object({ done: z.boolean(), at: zAt }), async ({ user, params, body }) => completeTask(user, params.id, body.done, happenedAt(body.at)));

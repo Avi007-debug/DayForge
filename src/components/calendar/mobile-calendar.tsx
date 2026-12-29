@@ -2,6 +2,7 @@
 import { ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { useSWRConfig } from "swr";
 import { useApi, useMe } from "@/lib/client";
 import { addDays, formatDate, formatTime, weekday, zoned } from "@/lib/dates";
 import { categoryOf } from "@/lib/types";
@@ -25,7 +26,11 @@ export function MobileCalendar() {
   const weekOf = (d: string) => addDays(d, -((weekday(d) - me.weekStart + 7) % 7));
   const first = month ? weekOf(`${day.slice(0, 7)}-01`) : weekOf(day);
   const dates = Array.from({ length: month ? 42 : 7 }, (_, i) => addDays(first, i));
-  const { data, error, mutate } = useApi<{ tasks: Task[]; shared: SharedTask[] }>(`/api/tasks?from=${dates[0]}&to=${dates.at(-1)}`);
+  const range = `/api/tasks?from=${dates[0]}&to=${dates.at(-1)}`;
+  const { data, error, mutate } = useApi<{ tasks: Task[]; shared: SharedTask[] }>(range);
+  // Offline, the days shown before stay in `data`, and say nothing about these ones.
+  const { cache } = useSWRConfig();
+  const missing = error && !cache.get(range)?.data;
 
   const move = (n: number) => {
     if (!month) return setDay(addDays(day, n * 7));
@@ -60,7 +65,7 @@ export function MobileCalendar() {
         </div>
       </div>
       <div className="mt-4 mb-3 flex items-center justify-between gap-2"><h2>{mode === "day" ? formatDate(day, { weekday: "long", day: "numeric", month: "long" }) : month ? "This month" : "This week"}</h2><Segmented label="List" value={mode} onChange={setMode} options={[{ value: "day", label: "Day" }, { value: "agenda", label: "Agenda" }]} /></div>
-      {error ? <ErrorNote error={error} retry={() => mutate()} /> : !data ? <Loading rows={3} /> : (
+      {missing ? <ErrorNote error={error} retry={() => mutate()} /> : !data ? <Loading rows={3} /> : (
         <div className="space-y-5">
           {listed.map((d) => { const { tasks, shared } = on(d); return (
             <section key={d}>{mode === "agenda" && <h3 className="mb-2 text-sm text-muted">{formatDate(d)}</h3>}

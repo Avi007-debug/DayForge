@@ -30,6 +30,8 @@ const fields = z.object({
   inSprint: z.boolean(),
 });
 export const createTaskSchema = fields.partial().required({ title: true, date: true }).extend({
+  /** Chosen by the device, so that sending the same new task twice adds it once. */
+  id: z.uuid().optional(),
   recurrence: z.object({
     freq: z.enum(["daily", "weekly"]), weekdays: z.array(z.number().int().min(0).max(6)).default([]), until: zDate.nullable().default(null),
   }).nullish(),
@@ -114,7 +116,7 @@ export const viewTask = async (user: User, id: string) => (await withSubtasks([a
 
 export async function createTask(user: User, input: z.infer<typeof createTaskSchema>) {
   const db = await getDb();
-  const { recurrence, subtasks: subs = [], inSprint, ...rest } = input;
+  const { recurrence, subtasks: subs = [], inSprint, id, ...rest } = input;
   if (recurrence && inSprint) throw new HttpError(400, NO_REPEATS);
   const base = {
     title: rest.title, description: rest.description ?? "", notes: rest.notes ?? "", category: rest.category ?? "misc",
@@ -133,7 +135,12 @@ export async function createTask(user: User, input: z.infer<typeof createTaskSch
       if (!first) throw notFound("A date matching that repeat pattern was");
       return first;
     }
-    let [t] = await tx.insert(tasks).values({ ...base, date: input.date, userId: user.id }).returning();
+    let [t] = await tx.insert(tasks).values({ ...base, id, date: input.date, userId: user.id }).onConflictDoNothing().returning();
+    if (!t) {
+      const [sent] = await tx.select().from(tasks).where(and(eq(tasks.id, id!), eq(tasks.userId, user.id)));
+      if (!sent) throw notFound("Task");
+      return sent;
+    }
     if (inSprint) t = await joinSprint(tx as unknown as DB, t);
     if (subs.length) await tx.insert(subtasks).values(subs.map((s, position) => ({ ...s, taskId: t.id, position })));
     await syncReminders(tx as unknown as DB, user, [t]);
@@ -203,18 +210,18 @@ export async function updateTask(user: User, id: string, input: z.infer<typeof u
   });
 }
 
-export async function completeTask(user: User, id: string, done: boolean) {
+export async function completeTask(user: User, id: string, done: boolean, at = new Date()) {
   const db = await getDb();
   const task = await getTask(user, id);
   if (!!task.completedAt === done) return task;
   return db.transaction(async (raw) => {
     const tx = raw as unknown as DB;
-    const [t] = await tx.update(tasks).set({ completedAt: done ? new Date() : null }).where(eq(tasks.id, id)).returning();
+    const [t] = await tx.update(tasks).set({ completedAt: done ? at : null }).where(eq(tasks.id, id)).returning();
     if (done) {
-      await stopFocus(tx, user.id, new Date(), id);
+      await stopFocus(tx, user.id, at, id);
       const planned = t.sprintItemKey && !isManual(t.sprintItemKey) ? { paceKey: paceKey(t.sprintItemKey), units: t.units ?? 1 } : {};
       await tx.insert(completions).values({
-        userId: user.id, taskId: id, title: t.title, category: t.category, minutes: t.durationMinutes, localDate: localToday(user), ...planned,
+        userId: user.id, taskId: id, title: t.title, category: t.category, minutes: t.durationMinutes, localDate: zoned(user.timezone, at).date, ...planned,
       }).onConflictDoNothing();
       await recordActual(tx, id);
     } else await tx.delete(completions).where(and(eq(completions.userId, user.id), eq(completions.taskId, id)));

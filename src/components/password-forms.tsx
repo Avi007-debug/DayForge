@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { request } from "@/lib/client";
+import { forgetData } from "@/lib/offline";
 import { Button, Field, Input } from "./ui";
 
 const link = "font-semibold text-strong";
@@ -33,7 +34,7 @@ export function ResetForm() {
   const [token, setToken] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => { setToken(location.hash.slice(1)); }, []);
+  useEffect(() => { forgetData(); setToken(location.hash.slice(1)); }, []);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault(); setBusy(true); setError("");
     try { await request("/api/auth/reset", "POST", { token, password: new FormData(e.currentTarget).get("password") }); location.replace("/"); } catch (x) { setError((x as Error).message); setBusy(false); }

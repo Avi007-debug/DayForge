@@ -1,8 +1,9 @@
 "use client";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { request } from "@/lib/client";
+import { forgetData } from "@/lib/offline";
 import { Button, Field, Input } from "./ui";
 
 /** Only same-site paths, so a crafted link can't send people elsewhere after signing in. */
@@ -13,6 +14,8 @@ export function AuthForm({ mode, canReset }: { mode: "login" | "signup"; canRese
   const signup = mode === "signup";
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // The next person to sign in may be someone else. Unsent changes stay: only their owner's account accepts them.
+  useEffect(() => forgetData(), []);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault(); setBusy(true); setError("");
     try {

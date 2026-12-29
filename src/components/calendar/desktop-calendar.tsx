@@ -8,6 +8,7 @@ import timeGrid from "@fullcalendar/timegrid";
 import { Bell, Check, ChevronLeft, ChevronRight, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
+import { useSWRConfig } from "swr";
 import { act, request, useApi, useMe } from "@/lib/client";
 import { addDays, zoned } from "@/lib/dates";
 import { CATEGORIES, categoryOf } from "@/lib/types";
@@ -27,6 +28,8 @@ export default function DesktopCalendar() {
   const [view, setView] = useState<View>(me.calendarView);
   const [range, setRange] = useState<{ from: string; to: string; title: string } | null>(null);
   const { data, error, mutate } = useApi<{ tasks: Task[]; shared: SharedTask[] }>(range && `/api/tasks?from=${range.from}&to=${range.to}`);
+  const { cache } = useSWRConfig();
+  const missing = error && range && !cache.get(`/api/tasks?from=${range.from}&to=${range.to}`)?.data;
   const calendar = () => ref.current!.getApi();
   const now = () => { const z = zoned(me.timezone); return `${z.date}T${z.time}:00Z`; };
 
@@ -54,7 +57,7 @@ export default function DesktopCalendar() {
         <Button variant="ghost" size="icon" aria-label="Next" onClick={() => calendar().next()}><ChevronRight /></Button>
         <Segmented label="Calendar view" value={view} onChange={(v) => calendar().changeView(VIEWS[v])} options={[{ value: "day", label: "Day" }, { value: "week", label: "Week" }, { value: "month", label: "Month" }, { value: "agenda", label: "Agenda" }]} />
       </div>
-      {error && <div className="mb-3"><ErrorNote error={error} retry={() => mutate()} /></div>}
+      {missing && <div className="mb-3"><ErrorNote error={error} retry={() => mutate()} /></div>}
       <FullCalendar ref={ref} plugins={[timeGrid, dayGrid, list, interaction]} initialView={VIEWS[me.calendarView]} timeZone="UTC" now={now} headerToolbar={false} firstDay={me.weekStart} height="calc(100dvh - 13.5rem)"
         nowIndicator navLinks navLinkDayClick={(d) => calendar().changeView("timeGridDay", d)} editable eventResizableFromStart={false} selectable selectMirror dayMaxEvents={4} scrollTime={`${String(Math.max(0, Number(zoned(me.timezone).time.slice(0, 2)) - 2)).padStart(2, "0")}:00:00`}
         slotDuration="00:30:00" snapDuration="00:15:00" slotEventOverlap={false} eventMinHeight={22} allDayText="Any time" noEventsText="Nothing planned this week" defaultTimedEventDuration="00:30"

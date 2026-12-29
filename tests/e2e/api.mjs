@@ -131,6 +131,14 @@ export async function api(base, mock, ok) {
   ok("the weekly review adds up", review.from <= d && review.to >= d && review.finished.count === 4 && sumOf(review.categories, "minutes") === review.finished.minutes && review.finished.minutes === 40 + 50 + 240 + 45 && sumOf(review.days, "minutes") === review.planned.minutes && review.pace[0].title === "CSES" && review.pace[0].actual === 375, review);
   ok("bad input is explained", (await b.raw("/api/tasks", "POST", { title: "", date: d })).data.error === "Give the task a title.");
 
+  // Changes sent late by a device that was offline.
+  const offlineId = crypto.randomUUID(), yesterday = ist(-864e5).date, body = { id: offlineId, title: "Made offline", date: yesterday };
+  await b.raw("/api/tasks", "POST", body); const twice = await b.raw("/api/tasks", "POST", body), stolen = await c.raw("/api/tasks", "POST", body);
+  ok("a task sent twice is added once, and ids can't be reused by others", twice.data.id === offlineId && stolen.status === 404 && (await b.raw(`/api/tasks?from=${yesterday}&to=${yesterday}`)).data.tasks.filter((t) => t.title === "Made offline").length === 1);
+  ok("a change made in another account is refused", (await c.raw("/api/tasks", "POST", { title: "x", date: d }, { "x-dayforge-user": b.id })).status === 409);
+  await b.raw(`/api/tasks/${offlineId}/complete`, "POST", { done: true, at: new Date(Date.now() - 864e5).toISOString() }); ok("work finished offline counts for the day it was done", (await b.raw("/api/overview")).data.streak === 2);
+  const days = (await b.raw("/api/device")).data.days; ok("the phone widget gets today's and the next days' tasks", days.some((t) => t.title === "Gym" && t.date === d && t.done) && !days.some((t) => t.date < d), days);
+
   // Forgotten password.
   const forgot = (email) => fetch(`${base}/api/auth/forgot`, { method: "POST", body: JSON.stringify({ email }) }), reset = (token, password) => fetch(`${base}/api/auth/reset`, { method: "POST", body: JSON.stringify({ token, password }) });
   const lost = await client(base, "lost"), letters = () => mock.mails.filter((x) => /To: lost@/.test(x)).map((x) => /\/reset#([\w-]+)/.exec(x.replace(/=\n/g, ""))[1]);
@@ -159,7 +167,7 @@ export async function api(base, mock, ok) {
   // Leaderboard.
   const board = async () => (await a.raw(`/api/groups/${g}`)).data.board, race = (who, m) => who.raw(`/api/groups/${g}/members/${m.id}`, "PATCH", { shareWeek: true });
   const nobody = await board(), forced = await race(a, b); await race(b, b); const alone = await board(); await race(a, a);
-  ok("the leaderboard shows only members who joined it", !nobody.length && forced.status === 403 && alone.map((x) => x.userId).join() === b.id && alone[0].tasks === 1 && (await board()).length === 2, { nobody, alone });
+  ok("the leaderboard shows only members who joined it", !nobody.length && forced.status === 403 && alone.map((x) => x.userId).join() === b.id && alone[0].tasks >= 1 && (await board()).length === 2, { nobody, alone });
   // Showing your own work to a group.
   const work = (who, m) => who.raw(`/api/groups/${g}/members/${m.id}`), choose = (who, m, set) => who.raw(`/api/groups/${g}/members/${m.id}`, "PATCH", set);
   const own = (await b.raw("/api/tasks", "POST", { title: "Read OS notes", notes: "secret-note", description: "secret-description", subtasks: [{ title: "secret-step" }], date: ist().date })).data.id;

@@ -44,6 +44,9 @@ export function api<S = undefined>(schema: z.ZodType<S> | null, handler: Handler
       checkOrigin(req);
       const user = await currentUser();
       if (!user) throw new HttpError(401, "Sign in to continue.");
+      // A change saved offline by one person must not land in another's account.
+      const author = req.headers.get("x-dayforge-user");
+      if (author && author !== user.id) throw new HttpError(409, "It was made in another account.");
       const params = (await ctx.params) ?? {}; // Undefined on routes with no dynamic segment.
       for (const [k, v] of Object.entries(params)) if (/^id$|Id$/.test(k) && !z.uuid().safeParse(v).success) throw notFound("Item");
       const result = await handler({ req, user, params, query: req.nextUrl.searchParams, body: await readBody(req, schema ?? undefined) as S });

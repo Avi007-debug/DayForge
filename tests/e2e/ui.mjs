@@ -5,7 +5,7 @@ const SHOTS = process.env.SHOTS;
 export async function ui(base, ok, mock) {
   const browser = await chromium.launch({ channel: "chrome" });
   // E2E_FLOW=planning runs one flow alone.
-  const flows = [[planning, "planning"], [alarmsAndGroups, "alarms and groups"]].filter(([, name]) => !process.env.E2E_FLOW || process.env.E2E_FLOW === name);
+  const flows = [[planning, "planning"], [alarmsAndGroups, "alarms and groups"], [offlineUse, "offline"]].filter(([, name]) => !process.env.E2E_FLOW || process.env.E2E_FLOW === name);
   try { await Promise.all(flows.map(([flow, name]) => run(browser, base, ok, flow, name, mock))); } finally { await browser.close(); }
 }
 async function run(browser, base, ok, flow, name, mock) {
@@ -23,7 +23,7 @@ async function run(browser, base, ok, flow, name, mock) {
   if (SHOTS) mkdirSync(SHOTS, { recursive: true });
   const shot = async (n) => { if (SHOTS) { await page.waitForTimeout(300); await page.screenshot({ path: `${SHOTS}/${n}.png` }).catch((e) => console.log(`(no screenshot ${n}: ${String(e).split("\n")[0]})`)); } };
   const button = (n, exact = false) => page.getByRole("button", { name: n, exact }).first();
-  try { await flow({ base, ok, page, shot, button, mock }); ok(`${name}: no console errors`, !problems.length, problems); }
+  try { await flow({ base, ok, page, shot, button, mock, problems }); ok(`${name}: no console errors`, !problems.length, problems); }
   catch (e) { ok(`${name} stopped: ${String(e.stack).split("\n").filter((l) => /Error|waiting|ui\.mjs/.test(l)).slice(0, 5).join(" ")}`, false, { url: page.url(), problems, stuck: [...pending].map(([r, t]) => `${r.method()} ${r.url()} ${Date.now() - t}ms`) }); await shot(`99-${flow.name}`); }
   finally { await context.close(); }
 }
@@ -136,4 +136,28 @@ async function alarmsAndGroups({ base, ok, page, shot, button }) {
     await release("1.9"); await app.goto(`${base}/settings#app`); await app.getByText("It's the latest.").waitFor(); ok("an up-to-date app says so", await update.count() === 0);
   } finally { await phone.close(); }
 
+}
+
+async function offlineUse({ base, ok, page, shot, button, problems }) {
+  await page.goto(`${base}/login`);
+  await page.evaluate(async () => {
+    const send = (u, method, b) => fetch(u, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(b) });
+    await send("/api/auth/signup", "POST", { name: "Ira Sen", email: "ira@example.com", password: "correct-horse", timezone: "Asia/Kolkata" }); await send("/api/me", "PATCH", { targetCtc: "30", onboarded: true });
+    const date = new Date(Date.now() + 5.5 * 36e5).toISOString().slice(0, 10); for (const title of ["Read OS notes", "Solve 2 graphs"]) await send("/api/tasks", "POST", { title, date });
+  });
+  await page.goto(`${base}/`); await page.getByText("Solve 2 graphs").waitFor(); await page.waitForFunction(() => localStorage.getItem("saved-pages") && localStorage.getItem("df-data:/api/tasks?ahead"), null, { timeout: 30_000 });
+  const context = page.context(); problems.length = 0; await context.setOffline(true);
+  await page.reload(); await page.getByText("Solve 2 graphs").waitFor(); await page.getByText("You're offline.").waitFor(); ok("the app opens offline with today's tasks", true);
+  await page.getByRole("checkbox", { name: "Complete Read OS notes" }).click(); await page.getByText("1 change will be saved").waitFor();
+  await page.getByLabel("Quick add a task").fill("Offline idea"); await page.getByRole("button", { name: "Add", exact: true }).click(); await page.getByRole("dialog").getByRole("button", { name: "Add task" }).click(); await page.getByRole("dialog").waitFor({ state: "detached" });
+  await page.getByRole("button", { name: /^Solve 2 graphs/ }).click(); await page.getByLabel("Title").fill("Solve 3 graphs"); await button("Save").click(); await page.getByRole("dialog").waitFor({ state: "detached" });
+  await button("Start timer for Solve 3 graphs").click(); await page.getByRole("region", { name: "Focus timer" }).waitFor(); await page.getByText("4 changes will be saved").waitFor(); await shot("19-offline");
+  await page.reload(); await page.getByText("Offline idea").waitFor(); ok("offline changes survive a reload", await page.getByRole("checkbox", { name: "Complete Read OS notes" }).isChecked() && await page.getByRole("main").getByRole("button", { name: /^Solve 3 graphs/ }).count() === 1);
+  for (const [p, h] of [["calendar", null], ["sprint", "Plan a sprint"], ["settings", "Settings"]]) { await page.getByRole("link", { name: p[0].toUpperCase() + p.slice(1), exact: true }).first().click(); await page.waitForURL(`**/${p}`); await (h ? page.getByRole("heading", { name: h, level: 1 }) : page.getByText("Offline idea").first()).waitFor(); }
+  ok("pages not visited before open offline", true);
+  await context.setOffline(false); await page.getByText("You're offline.").waitFor({ state: "detached", timeout: 15_000 }); await page.waitForFunction(() => !JSON.parse(localStorage.getItem("df-queue") ?? "[]").length);
+  const real = await page.evaluate(async () => { const o = await (await fetch("/api/overview")).json(); return { tasks: o.tasks.map((t) => [t.title, !!t.completedAt]).sort(), timer: (await (await fetch("/api/focus")).json()).running?.title }; });
+  ok("reconnecting saves everything once", JSON.stringify(real) === JSON.stringify({ tasks: [["Offline idea", false], ["Read OS notes", true], ["Solve 3 graphs", false]], timer: "Solve 3 graphs" }), real);
+  problems.length = 0; // Failed requests while offline are expected.
+  await button("Account menu").click(); await page.getByRole("menuitem", { name: "Sign out" }).click(); await page.waitForURL("**/login"); ok("signing out removes saved data", await page.evaluate(() => !Object.keys(localStorage).some((k) => k.startsWith("df-"))));
 }

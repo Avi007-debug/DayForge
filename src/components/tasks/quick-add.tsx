@@ -2,23 +2,31 @@
 import { Plus } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import type { SprintList } from "@/app/api/sprints/route";
-import { act, request, useApi } from "@/lib/client";
+import { act, ApiError, refresh, request, useApi } from "@/lib/client";
 import { formatDate, formatTime } from "@/lib/dates";
 import { toast } from "sonner";
 import { Button, Input } from "../ui";
+import { useTaskEditor } from "./editor";
 import type { Task } from "./types";
 
 export function QuickAdd() {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
-  const sprint = useApi<SprintList>("/api/sprints").data?.active;
+  const { create } = useTaskEditor();
+  const list = useApi<SprintList>("/api/sprints").data;
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!text.trim()) return;
     setBusy(true);
-    const t = await act(() => request<Task>("/api/tasks/quick", "POST", { text }));
+    let t: Task;
+    try { t = await request<Task>("/api/tasks/quick", "POST", { text }); void refresh(); } catch (e) {
+      setBusy(false);
+      // The server reads the date in the text. Without it, the form takes over.
+      if ((e as ApiError).status === 0) { setText(""); create({ title: text.trim().slice(0, 200) }); } else toast.error((e as Error).message);
+      return;
+    }
+    const sprint = (list ?? await request<SprintList>("/api/sprints").catch(() => null))?.active;
     setBusy(false);
-    if (!t) return;
     setText("");
     const fits = sprint && t.date >= sprint.startDate && t.date <= sprint.endDate;
     toast.success(`Added “${t.title}” for ${formatDate(t.date)}${t.startTime ? `, ${formatTime(t.startTime)}` : ""}`, fits ? {
