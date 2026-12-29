@@ -63,6 +63,8 @@ No website can ring like the phone's own clock while closed. The Android app bel
 
 - **Build:** open `android/` in Android Studio, or run `./gradlew assembleRelease` there with `JAVA_HOME` set to a JDK 17 or 21. The APK is written to `app/build/outputs/apk/release/`.
 - **Install:** download the APK from [Releases](https://github.com/Avi007-debug/DayForge/releases/latest) and open it on the phone, or run `adb install -r app-release.apk`.
+- **Release:** raise `versionCode` and `versionName` in `android/app/build.gradle.kts`, build, then publish the APK on GitHub Releases with a tag such as `v1.2`. Installed apps find it within about 12 hours and link to the download.
+- **Links:** DayForge links open in the app because `public/.well-known/assetlinks.json` lists the fingerprint of the signing key. A different key needs its own fingerprint there.
 - **Another site:** change `dayforge.url` in `android/gradle.properties`.
 - **Signing:** release builds use `android/keystore.properties` (`storeFile` and `password`) and a key named `dayforge`. Both files are ignored by Git. Back them up: without them, an update can't be installed over the old app. Without `keystore.properties`, the release APK is unsigned; use `assembleDebug` instead.
 
