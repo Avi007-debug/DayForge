@@ -13,6 +13,7 @@ import { Footer } from "../footer";
 import { Logo } from "../logo";
 import { UpdateBanner } from "../settings/app-update";
 import { TaskEditorProvider, useTaskEditor } from "../tasks/editor";
+import { FocusBar } from "../tasks/focus";
 import { Avatar, Button, ErrorNote, Menu, MenuItem } from "../ui";
 import { AlarmRinger } from "./alarm-ringer";
 import { NotificationBell } from "./notification-bell";
@@ -87,6 +88,7 @@ function Frame({ me, children }: { me: Me; children: ReactNode }) {
             <MenuItem onSelect={() => void signOut()}><LogOut /> Sign out</MenuItem>
           </Menu>
         </div>
+        <FocusBar />
       </header>
 
       <UpdateBanner />

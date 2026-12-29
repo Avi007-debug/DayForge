@@ -4,6 +4,7 @@ import { interpretWithRules } from "@/server/planner/interpret";
 import { applyOps, mergeSpillover } from "@/server/planner/items";
 import { mainLabel, planToText } from "@/server/planner/labels";
 import { lightestDay, manualKey } from "@/server/planner/manual";
+import { applyPace, learnPace, statedMinutes } from "@/server/planner/pace";
 import { defaultBlocks, schedule, type FixedTask } from "@/server/planner/schedule";
 import { size } from "@/server/planner/segments";
 import { spread } from "@/server/planner/spread";
@@ -216,6 +217,23 @@ describe("updating a sprint", () => {
   });
   it("refuses when no days are left", () => {
     expect(() => plan("add 2 VC", start.items, [], { today: "2027-02-01" })).toThrow(/no days left/);
+  });
+});
+
+describe("learning from the focus timer", () => {
+  it("uses the middle pace once there is enough timed work", () => {
+    const rows = [{ key: "cses", units: 2, minutes: 84 }, { key: "cses", units: 1, minutes: 38 }, { key: "cses", units: 1, minutes: 240 }, { key: "vc", units: 5, minutes: 300 }, { key: "dbms", units: 1, minutes: 50 }, { key: "dbms", units: 1, minutes: 50 }];
+    expect([...learnPace(rows)]).toEqual([["cses", 40]]);
+  });
+  it("changes new items only, and never a time the person gave", () => {
+    const items = () => applyOps([], interpretWithRules("CSES 1-4\n2 VC", today)).items;
+    const pace = new Map([["cses", 45], ["vc", 60]]);
+    const a = items();
+    expect(applyPace(a, () => true, pace, "CSES 1-4")).toEqual(["CSES is planned at 45 min each instead of 30, based on your focus timer."]);
+    expect(a[0].minutesPerUnit).toBe(45);
+    expect(applyPace(items(), () => true, pace, "CSES 1-4, 30 min each")).toEqual([]);
+    expect(applyPace(items(), () => false, pace, "CSES 1-4")).toEqual([]);
+    expect(statedMinutes("1 hour per video, max 30 min a day", 60) && !statedMinutes("max 30 min a day", 30)).toBe(true);
   });
 });
 

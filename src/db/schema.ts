@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   boolean, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
@@ -159,9 +160,25 @@ export const completions = pgTable("completions", {
   title: text("title").notNull(),
   category: text("category").notNull(),
   minutes: integer("minutes").notNull(),
+  /** Time measured with the focus timer, if it was used. */
+  actualMinutes: integer("actual_minutes"),
+  /** For sprint work: which item, and how many units, so that later plans can use the real pace. */
+  paceKey: text("pace_key"),
+  units: integer("units"),
   localDate: date("local_date").notNull(),
   createdAt: createdAt(),
 }, (t) => [index().on(t.userId, t.localDate), uniqueIndex().on(t.userId, t.taskId)]).enableRLS();
+
+/** Focus timer. The session without an end is the one running now. */
+export const focusSessions = pgTable("focus_sessions", {
+  id: id(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  taskId: uuid("task_id").references(() => tasks.id, { onDelete: "set null" }),
+  startedAt: ts("started_at").notNull(),
+  endedAt: ts("ended_at"),
+  seconds: integer("seconds").notNull().default(0),
+  localDate: date("local_date").notNull(),
+}, (t) => [index().on(t.userId, t.localDate), index().on(t.taskId), uniqueIndex("focus_sessions_running_index").on(t.userId).where(sql`${t.endedAt} is null`)]).enableRLS();
 
 export const reminders = pgTable("reminders", {
   id: id(),

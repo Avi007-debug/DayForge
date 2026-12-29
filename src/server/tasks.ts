@@ -6,6 +6,8 @@ import { addDays, formatDate, toInstant, weekday, zoned } from "@/lib/dates";
 import { CATEGORY_IDS } from "@/lib/types";
 import type { User } from "./auth";
 import { HttpError, notFound } from "./http";
+import { recordActual, spentOn, stopFocus } from "./focus";
+import { paceKey } from "./planner/pace";
 import { isManual, manualKey } from "./planner/manual";
 import { size, subtract } from "./planner/segments";
 
@@ -87,7 +89,8 @@ export async function withSubtasks(list: Task[]) {
   const db = await getDb();
   const subs = await db.select().from(subtasks).where(inArray(subtasks.taskId, list.map((t) => t.id))).orderBy(asc(subtasks.position));
   const by = Map.groupBy(subs, (s) => s.taskId);
-  return list.map((t) => ({ ...t, subtasks: (by.get(t.id) ?? []).map(({ id, title, done }) => ({ id, title, done })) }));
+  const spent = await spentOn(db, list.map((t) => t.id));
+  return list.map((t) => ({ ...t, spentSeconds: spent.get(t.id) ?? 0, subtasks: (by.get(t.id) ?? []).map(({ id, title, done }) => ({ id, title, done })) }));
 }
 export type TaskView = Awaited<ReturnType<typeof withSubtasks>>[number];
 
@@ -208,9 +211,12 @@ export async function completeTask(user: User, id: string, done: boolean) {
     const tx = raw as unknown as DB;
     const [t] = await tx.update(tasks).set({ completedAt: done ? new Date() : null }).where(eq(tasks.id, id)).returning();
     if (done) {
+      await stopFocus(tx, user.id, new Date(), id);
+      const planned = t.sprintItemKey && !isManual(t.sprintItemKey) ? { paceKey: paceKey(t.sprintItemKey), units: t.units ?? 1 } : {};
       await tx.insert(completions).values({
-        userId: user.id, taskId: id, title: t.title, category: t.category, minutes: t.durationMinutes, localDate: localToday(user),
+        userId: user.id, taskId: id, title: t.title, category: t.category, minutes: t.durationMinutes, localDate: localToday(user), ...planned,
       }).onConflictDoNothing();
+      await recordActual(tx, id);
     } else await tx.delete(completions).where(and(eq(completions.userId, user.id), eq(completions.taskId, id)));
     await syncReminders(tx, user, [t]);
     await touchSprint(tx, t.sprintId);

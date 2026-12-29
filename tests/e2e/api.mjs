@@ -114,6 +114,19 @@ export async function api(base, mock, ok) {
   ok("someone else's missed tasks can't be touched", (await settle("drop", missedIds, a)).data.count === 0 && (await late()).length === 4);
   await settle("today", [missedIds[0]]); await settle("drop", [missedIds[1]]); await settle("spread", missedIds.slice(2)); const week = (await c.raw(`/api/tasks?from=${d}&to=${ist(6 * 864e5).date}`)).data.tasks;
   ok("missed tasks can be moved to today, dropped or spread out", !(await late()).length && week.find((t) => t.title === "Late A")?.date === d && !week.some((t) => t.title === "Late B") && new Set(week.map((t) => t.date)).size === 3, week.map((t) => [t.title, t.date]));
+  // Focus timer.
+  const ago = (min) => new Date(Date.now() - min * 60_000).toISOString(), focus = async () => (await c.raw("/api/focus")).data.running;
+  await c.raw("/api/sprints/apply", "POST", { draftId: (await c.raw("/api/sprints/preview", "POST", { prompt: "CSES 1-4 in 4 days" })).data.draftId });
+  const [q1, q2, q3, q4] = (await c.raw("/api/sprints")).data.active.tasks.map((t) => t.id);
+  const other = await a.raw("/api/focus", "POST", { taskId: q1 });
+  await c.raw("/api/focus", "POST", { taskId: q1, at: ago(90) }); const on = await focus(); await c.raw("/api/focus", "POST", { taskId: q2, at: ago(50) });
+  ok("one timer runs at a time, on your own tasks", other.status === 404 && on.taskId === q1 && (await focus()).taskId === q2 && (await c.raw(`/api/tasks/${q1}`)).data.spentSeconds === 2400, on);
+  await c.raw(`/api/tasks/${q1}/complete`, "POST", { done: true }); const still = await focus(); await c.raw(`/api/tasks/${q2}/complete`, "POST", { done: true });
+  ok("finishing a task stops its timer and no other", still?.taskId === q2 && (await focus()) === null && Math.abs((await c.raw(`/api/tasks/${q2}`)).data.spentSeconds - 3000) < 5);
+  await c.raw("/api/focus", "POST", { taskId: q3, at: ago(600) }); await c.raw("/api/focus", "PATCH", {}); ok("a forgotten timer counts for 4 hours at most", (await c.raw(`/api/tasks/${q3}`)).data.spentSeconds === 14400);
+  await c.raw("/api/focus", "POST", { taskId: q4, at: ago(45) }); await c.raw(`/api/tasks/${q3}/complete`, "POST", { done: true }); await c.raw(`/api/tasks/${q4}/complete`, "POST", { done: true });
+  const paced = (await c.raw("/api/sprints/preview", "POST", { prompt: "CSES 20-30", includeSpillover: false })).data.plan;
+  ok("new plans use the time tasks really took", paced.items[0].minutesPerUnit === 50 && /based on your focus timer/.test(paced.notes[0]), [paced.items, paced.notes]);
   ok("bad input is explained", (await b.raw("/api/tasks", "POST", { title: "", date: d })).data.error === "Give the task a title.");
 
   // Groups.

@@ -7,6 +7,7 @@ import { categoryOf } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Button, Checkbox, Menu, MenuItem } from "../ui";
 import { useTaskEditor } from "./editor";
+import { TimerButton } from "./focus";
 import type { Task } from "./types";
 
 export function TaskRow({ task, showDate }: { task: Task; showDate?: boolean }) {
@@ -28,6 +29,7 @@ export function TaskRow({ task, showDate }: { task: Task; showDate?: boolean }) 
             {showDate && <span className="font-medium text-warn">{formatDate(task.date)}</span>}
             {task.startTime && <span className="tnum font-medium text-text">{formatTime(task.startTime)}</span>}
             <span>{formatDuration(task.durationMinutes)}</span>
+            {task.spentSeconds >= 60 && <span className="tnum font-medium text-text">{formatDuration(Math.round(task.spentSeconds / 60))} spent</span>}
             <span className="font-medium" style={{ color: cat.color }}>{cat.label}</span>
             {task.priority === "high" && <span className="font-semibold text-danger">High priority</span>}
             {task.priority === "low" && <span>Low priority</span>}
@@ -35,6 +37,7 @@ export function TaskRow({ task, showDate }: { task: Task; showDate?: boolean }) 
           </span>
         </button>
         {task.subtasks.length > 0 && <Button variant="ghost" size="sm" className="tnum -my-1 px-2 text-muted" aria-expanded={expanded} aria-label={`Subtasks, ${subDone} of ${task.subtasks.length} done`} onClick={() => setExpanded(!expanded)}>{subDone}/{task.subtasks.length}<ChevronDown className={cn("transition-transform", expanded && "rotate-180")} /></Button>}
+        {!done && <TimerButton task={task} />}
         <Menu trigger={<Button variant="ghost" size="icon" className="-my-1.5 -mr-2 text-muted" aria-label={`Actions for ${task.title}`}><MoreVertical /></Button>}>
           <MenuItem onSelect={() => open(task.id)}><Pencil /> Edit</MenuItem>
           <MenuItem onSelect={() => void act(() => request(`/api/tasks/${task.id}/duplicate`, "POST"), "Task duplicated")}><Copy /> Duplicate</MenuItem>

@@ -42,6 +42,8 @@ export interface SprintPlan {
   tasks: PlanTask[];
   warnings: string[];
   changes: string[];
+  /** Things worth knowing that aren't problems. Missing from drafts made before this existed. */
+  notes?: string[];
   source: string;
   prompt: string;
   spillFrom: string | null;

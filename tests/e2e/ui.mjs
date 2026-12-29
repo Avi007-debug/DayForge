@@ -60,6 +60,8 @@ async function planning({ base, ok, page, shot, button }) {
   await button("Sort these out").click(); await missed.getByRole("checkbox", { name: /Old mock test/ }).click(); await missed.getByRole("button", { name: "Move to today" }).click(); await missed.waitFor({ state: "detached" });
   await button("Sort these out").click(); await page.getByRole("button", { name: "Drop" }).click(); await page.getByRole("button", { name: "Delete", exact: true }).click(); await page.getByRole("heading", { name: "Left from earlier days" }).waitFor({ state: "detached" }); await page.getByRole("dialog").waitFor({ state: "detached" });
   ok("missed work can be moved or dropped", await page.getByRole("button", { name: /^Revise graphs/ }).count() === 1 && await page.getByText("Old mock test").count() === 0);
+  await button("Start timer for Revise graphs").click(); const timer = page.getByRole("region", { name: "Focus timer" }); await timer.getByText("Revise graphs").waitFor(); await page.goto(`${base}/calendar`); await timer.getByText(/^00:0[1-9]/).waitFor(); await page.goto(`${base}/`); await timer.waitFor(); await shot("06c-timer");
+  await timer.getByRole("button", { name: "Done" }).click(); await timer.waitFor({ state: "detached" }); ok("the timer follows you and Done finishes the task", await page.getByRole("checkbox", { name: "Complete Revise graphs" }).isChecked());
   ok("quote names the target package", /₹20 LPA/.test(await page.locator("blockquote").innerText()));
 
   await page.goto(`${base}/calendar`); const ev = page.locator(".fc-daygrid-event", { hasText: /CSES|System|VC|Binary/ }).last(); await ev.waitFor(); await shot("07-week");

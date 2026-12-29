@@ -6,10 +6,12 @@ import { addDays, formatDate } from "@/lib/dates";
 import { PROVIDER_LABEL } from "@/lib/types";
 import { interpret, type Interpreted } from "./ai/interpret";
 import type { User } from "./auth";
+import { paceOf } from "./focus";
 import { HttpError, notFound } from "./http";
 import { applyOps, mergeSpillover } from "./planner/items";
 import { mainLabel } from "./planner/labels";
 import { isManual } from "./planner/manual";
+import { applyPace } from "./planner/pace";
 import { blockForDate, defaultBlocks, schedule, windowsFor, type FixedTask } from "./planner/schedule";
 import { size, union } from "./planner/segments";
 import { PlannerError, type Interpretation, type PlanItem, type SprintPlan } from "./planner/types";
@@ -119,6 +121,9 @@ export async function preview(user: User, input: PreviewInput, sprintId?: string
   let items = applied.items;
   if (!items.length) throw new PlannerError(current ? "That would leave the sprint empty. Delete the sprint instead." : NOTHING);
 
+  const before = new Set(existing.items.map((x) => x.key));
+  const notes = applyPace(items, (x) => !before.has(x.key), await paceOf(user), prompt);
+
   let spillFrom: string | null = null;
   if (!current && input.includeSpillover) {
     const spill = await spilloverFrom(user.id);
@@ -146,7 +151,7 @@ export async function preview(user: User, input: PreviewInput, sprintId?: string
   const plan: SprintPlan = {
     name: input.name || current?.name || `Sprint, ${formatDate(startDate, { day: "numeric", month: "short" })} to ${formatDate(addDays(startDate, days - 1), { day: "numeric", month: "short" })}`,
     startDate, days, blockCount: result.blockCount, constraints, items, blocks: result.blocks, tasks: result.tasks,
-    warnings: [...applied.warnings, ...result.warnings], changes: current ? applied.changes : [], source: interpreted.source, prompt, spillFrom,
+    warnings: [...applied.warnings, ...result.warnings], changes: current ? applied.changes : [], notes, source: interpreted.source, prompt, spillFrom,
   };
   await db.delete(sprintDrafts).where(and(eq(sprintDrafts.userId, user.id), lt(sprintDrafts.createdAt, new Date(Date.now() - 864e5))));
   const draft: Draft = { plan, interpreted, prompt };

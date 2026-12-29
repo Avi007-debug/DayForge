@@ -77,7 +77,7 @@ export function NewSprint({ spillover, onDone }: { spillover: boolean; onDone: (
         <Button type="submit" className="w-full" busy={p.busy === "plan"} variant={plan ? "outline" : "primary"}>{p.busy !== "plan" && <Sparkles />} {plan ? "Plan again" : "Create plan"}</Button>
       </form>
       <div className="min-w-0" aria-live="polite">
-        {plan ? <div className="space-y-5"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl">{plan.name}</h2><p className="text-muted">Check the plan, adjust the settings if needed, then start.</p></div><Button busy={p.busy === "apply"} disabled={p.busy === "plan"} onClick={() => p.apply("Sprint started")}>Start sprint</Button></div><Notes items={plan.warnings} /><PlanView {...plan} today={today} /><PlanFooter plan={plan} note={p.preview!.note} /></div>
+        {plan ? <div className="space-y-5"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl">{plan.name}</h2><p className="text-muted">Check the plan, adjust the settings if needed, then start.</p></div><Button busy={p.busy === "apply"} disabled={p.busy === "plan"} onClick={() => p.apply("Sprint started")}>Start sprint</Button></div><Notes items={plan.warnings} /><Notes tone="info" items={plan.notes ?? []} /><PlanView {...plan} today={today} /><PlanFooter plan={plan} note={p.preview!.note} /></div>
           : <div className="grid h-full min-h-48 place-items-center rounded-xl border border-dashed p-8 text-center"><p className="max-w-sm text-muted">Your plan appears here for you to check. Nothing is added to your calendar until you start the sprint.</p></div>}
       </div>
     </div>
@@ -101,7 +101,7 @@ export function AddDetails({ sprint }: { sprint: Active }) {
       {p.error && !plan && <p role="alert" className="mt-2 font-medium text-danger">{p.error}</p>}
       <Modal wide open={!!plan} onOpenChange={(o) => { if (!o) { p.setPreview(null); p.setError(""); } }} title={rebalancing ? "Work spread evenly" : "Preview changes"} description="Your sprint stays as it is until you apply this."
         footer={<><Button variant="ghost" onClick={() => p.setPreview(null)}>Cancel</Button><Button busy={p.busy === "apply"} onClick={() => p.apply("Sprint updated")}>Apply changes</Button></>}>
-        {plan && <div className="space-y-5">{p.error && <p role="alert" className="font-medium text-danger">{p.error}</p>}<Notes tone="info" items={plan.changes} /><Notes items={plan.warnings} /><PlanView {...plan} today={zoned(me.timezone).date} /><PlanFooter plan={plan} note={p.preview!.note} /></div>}
+        {plan && <div className="space-y-5">{p.error && <p role="alert" className="font-medium text-danger">{p.error}</p>}<Notes tone="info" items={[...plan.changes, ...(plan.notes ?? [])]} /><Notes items={plan.warnings} /><PlanView {...plan} today={zoned(me.timezone).date} /><PlanFooter plan={plan} note={p.preview!.note} /></div>}
       </Modal>
     </section>
   );
