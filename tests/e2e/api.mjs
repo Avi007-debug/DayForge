@@ -101,6 +101,23 @@ export async function api(base, mock, ok) {
   ok("private tasks don't leak to the group", !JSON.stringify(gv).includes("Gym") && gv.members[1].personal.total > 0, gv.members);
   await b.raw("/api/me", "PATCH", { shareProgress: false });
   ok("progress sharing can be turned off", (await a.raw(`/api/groups/${g}`)).data.members[1].personal === null);
+  // Showing your own work to a group.
+  const work = (who, m) => who.raw(`/api/groups/${g}/members/${m.id}`), choose = (who, m, set) => who.raw(`/api/groups/${g}/members/${m.id}`, "PATCH", set);
+  const own = (await b.raw("/api/tasks", "POST", { title: "Read OS notes", notes: "secret-note", description: "secret-description", subtasks: [{ title: "secret-step" }], date: ist().date })).data.id;
+  await b.raw("/api/tasks", "POST", { title: "Skipped mock test", date: ist(-864e5).date });
+  await b.raw("/api/tasks", "POST", { title: "Older than a week", date: ist(-8 * 864e5).date });
+  ok("own tasks stay hidden until shared", (await work(a, b)).status === 403 && !(await a.raw(`/api/groups/${g}`)).data.members[1].shareTasks);
+  ok("nobody can switch on sharing for someone else", (await choose(a, b, { shareTasks: true })).status === 403 && (await work(a, b)).status === 403);
+  await choose(b, b, { shareTasks: true });
+  const seen = await work(a, b), find = (title) => seen.data.tasks.find((x) => x.title === title);
+  ok("a member can show daily tasks, including missed ones", find("Read OS notes")?.done === false && find("Skipped mock test")?.date < seen.data.today && !find("Older than a week") && seen.data.sprint === null && !seen.data.shareSprint, seen.data);
+  ok("notes, descriptions and subtasks stay private", !/secret-/.test(seen.text), seen.text);
+  ok("shared tasks can only be viewed", (await a.raw(`/api/tasks/${own}/complete`, "POST", { done: true })).status === 404 && (await a.raw(`/api/tasks/${own}`, "DELETE")).status === 404);
+  ok("outsiders can't see shared work", (await work(c, b)).status === 404 && (await work(a, c)).status === 404);
+  await choose(a, a, { shareSprint: true });
+  const plan = await work(b, a);
+  ok("a sprint can be shared without daily tasks or prompts", plan.data.sprint?.tasks.length > 0 && !plan.data.tasks.length && !/prompts|constraints/.test(plan.text), plan.data);
+  await choose(b, b, { shareTasks: false }); ok("sharing can be switched off again", (await work(a, b)).status === 403);
   await a.raw(`/api/groups/${g}/members/${b.id}`, "PATCH", { role: "admin" });
   ok("an admin can reset the invite link", (await b.raw(`/api/groups/${g}/invite`, "POST")).status === 200 && (await c.raw("/api/groups/join", "POST", { code: invite })).status === 404);
   ok("push rejects unknown hosts", (await a.raw("/api/push", "POST", { endpoint: "http://127.0.0.1/x", keys: { p256dh: "x", auth: "y" } })).status === 400);

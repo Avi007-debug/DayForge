@@ -89,6 +89,12 @@ async function alarmsAndGroups({ base, ok, page, shot, button }) {
   await page.goto(`${base}/groups`); await button("New group").click(); await page.getByLabel("Name").fill("DSA Grind"); await button("Create group").click();
   await page.waitForURL(/groups\/.+/); await button("Shared task").click(); await page.getByLabel("Title").fill("Complete 10 Binary Search questions"); await button("Add for everyone").click();
   await page.getByRole("checkbox", { name: /I've done/ }).click(); await page.getByText("100% of shared work done").waitFor(); ok("group task completes", true); await shot("09-group");
+  await page.evaluate(async () => { for (const [title, ago] of [["Solve 5 graph problems", 0], ["Mock interview", 1]]) await fetch("/api/tasks", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title, date: new Date(Date.now() + 5.5 * 36e5 - ago * 864e5).toISOString().slice(0, 10) }) }); });
+  await page.getByRole("switch", { name: /Show my daily tasks/ }).click(); await button("View what your group sees").click();
+  const seen = page.getByRole("dialog"); await seen.getByText("Solve 5 graph problems").waitFor(); await seen.getByText("1 missed").click(); await seen.getByText("Mock interview").waitFor(); await shot("09b-shared-work");
+  ok("shared work is view only", await seen.getByRole("checkbox").count() === 0 && await seen.getByText("Not done yet").isVisible() && await seen.getByText("Missed", { exact: true }).isVisible());
+  await page.setViewportSize({ width: 390, height: 844 }); await shot("09c-shared-work-mobile"); ok("shared work fits a phone", await seen.evaluate((e) => e.scrollWidth <= e.clientWidth && e.getBoundingClientRect().width <= innerWidth)); await page.setViewportSize({ width: 1360, height: 860 });
+  await page.keyboard.press("Escape"); await seen.waitFor({ state: "detached" }); await page.locator("#share").scrollIntoViewIfNeeded(); await shot("09d-share-switches");
   await page.goto(`${base}/settings`); await page.getByText("Ollama is").or(page.getByText(/Ready, /)).first().waitFor(); await shot("10-settings"); await page.locator("#ai").scrollIntoViewIfNeeded(); await shot("11-ai");
 
   // An alarm due in the next minute rings on screen.
