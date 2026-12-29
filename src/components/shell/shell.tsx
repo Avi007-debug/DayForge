@@ -9,6 +9,7 @@ import { refresh, request, saveMe, useApi } from "@/lib/client";
 import { formatDate, zoned } from "@/lib/dates";
 import { applyTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
+import { Footer } from "../footer";
 import { Logo } from "../logo";
 import { TaskEditorProvider, useTaskEditor } from "../tasks/editor";
 import { Avatar, Button, ErrorNote, Menu, MenuItem } from "../ui";
@@ -57,7 +58,7 @@ function Frame({ me, children }: { me: Me; children: ReactNode }) {
     applyTheme(next); void mutate("/api/me", { ...me, theme: next }, false); void saveMe({ theme: next }, "");
   };
   return (
-    <div className="min-h-dvh md:pl-56">
+    <div className="flex min-h-dvh flex-col md:pl-56">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2">Skip to content</a>
       <aside className="fixed inset-y-0 left-0 hidden w-56 flex-col border-r px-3 py-4 md:flex">
         <Link href="/" className="mb-6 px-2" aria-label="DayForge, today"><Logo className="h-9" /></Link>
@@ -87,7 +88,8 @@ function Frame({ me, children }: { me: Me; children: ReactNode }) {
         </div>
       </header>
 
-      <main id="main" className="mx-auto max-w-6xl px-4 pt-5 pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:px-8 md:pt-7 md:pb-12">{children}</main>
+      <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-4 pt-5 pb-10 md:px-8 md:pt-7 md:pb-12">{children}</main>
+      <div className="mx-auto w-full max-w-6xl px-4 pb-[calc(5rem+env(safe-area-inset-bottom))] md:px-8 md:pb-2"><Footer /></div>
 
       <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 items-center border-t bg-surface px-1 pb-[env(safe-area-inset-bottom)] md:hidden">
         {[...NAV.slice(0, 2), null, ...NAV.slice(2, 4)].map((n) => n ? (
