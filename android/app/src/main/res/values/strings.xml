@@ -2,4 +2,11 @@
     <string name="short_add">Add task</string>
     <string name="short_alarm">Reminders</string>
     <string name="short_sprint">Sprint</string>
+    <string name="widget_name">Today\'s tasks</string>
+    <string name="widget_about">See today\'s tasks and tick them off</string>
+    <string name="preview_day">Today</string>
+    <string name="preview_count">1 of 3 done</string>
+    <string name="preview_a">CSES 1 to 4</string>
+    <string name="preview_b">System Design 31</string>
+    <string name="preview_c">Read OS notes</string>
 </resources>

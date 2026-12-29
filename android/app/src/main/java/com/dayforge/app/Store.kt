@@ -60,6 +60,16 @@ class Store(context: Context) {
         get() = JSONArray(prefs.getString("pending", "[]")).objects()
         set(v) { prefs.edit().putString("pending", JSONArray(v).toString()).commit() }
 
+    /** Tasks for today and the next few days, for the widget. */
+    var days: List<DayTask>
+        get() = JSONArray(prefs.getString("days", "[]")).objects().map { DayTask(it.getString("id"), it.getString("title"), it.getString("date"), it.optString("time"), it.getBoolean("done")) }
+        set(v) { prefs.edit().putString("days", JSONArray(v.map { JSONObject().put("id", it.id).put("title", it.title).put("date", it.date).put("time", it.time).put("done", it.done) }).toString()).commit() }
+
+    /** Tasks ticked on the widget that the server hasn't heard about yet. */
+    var ticks: List<JSONObject>
+        get() = JSONArray(prefs.getString("ticks", "[]")).objects()
+        set(v) { prefs.edit().putString("ticks", JSONArray(v).toString()).commit() }
+
     var zone: ZoneId
         get() = runCatching { ZoneId.of(prefs.getString("zone", null)) }.getOrDefault(ZoneId.systemDefault())
         set(v) { prefs.edit().putString("zone", v.id).apply() }

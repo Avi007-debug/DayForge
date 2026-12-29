@@ -12,6 +12,7 @@ import android.webkit.CookieManager
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.time.Instant
 import java.time.ZoneId
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -33,7 +34,7 @@ object Sync {
     fun signedOut(c: Context) {
         val app = c.applicationContext
         version++
-        worker.execute { Schedule.replace(app, emptyList()); Store(app).clear() }
+        worker.execute { Schedule.replace(app, emptyList()); Store(app).clear(); Widget.refresh(app) }
     }
 
     /** Saved first, so an answer given offline still reaches the server later. */
@@ -43,6 +44,18 @@ object Sync {
             val store = Store(c)
             store.pending = store.pending.filter { it.getString("id") != id } + JSONObject().put("id", id).put("action", action).put("until", System.currentTimeMillis() + 4 * 60_000)
         }
+        soon(c, 0)
+        plan(c)
+    }
+
+    /** Ticks a task on the widget at once, and tells the server as soon as it can be reached. */
+    fun complete(c: Context, id: String, done: Boolean) {
+        synchronized(queue) {
+            val store = Store(c)
+            store.days = store.days.map { if (it.id == id) it.copy(done = done) else it }
+            store.ticks = store.ticks.filter { it.getString("id") != id } + JSONObject().put("id", id).put("done", done).put("at", Instant.now().toString())
+        }
+        Widget.refresh(c)
         soon(c, 0)
         plan(c)
     }
@@ -83,6 +96,11 @@ object Sync {
                 } catch (e: Refused) { if (e.status == 401 || e.status >= 500) throw e /* Otherwise the alarm was deleted. */ }
                 synchronized(queue) { store.pending = store.pending.filter { it.toString() != p.toString() } }
             }
+            for (t in store.ticks) {
+                try { call("/api/tasks/${t.getString("id")}/complete", cookie, JSONObject().put("done", t.getBoolean("done")).put("at", t.getString("at"))) }
+                catch (e: Refused) { if (e.status == 401 || e.status >= 500) throw e /* Otherwise the task was deleted. */ }
+                synchronized(queue) { store.ticks = store.ticks.filter { it.toString() != t.toString() } }
+            }
             val asked = version
             val data = JSONObject(call("/api/device", cookie))
             // Something changed while waiting, and another sync is on its way.
@@ -116,6 +134,12 @@ object Sync {
         val tasks = data.getJSONArray("tasks").objects().map { Entry(TASK, it.getString("id"), it.getString("title"), it.getLong("at"), it.getString("body")) }.filter { it.at > now }
         Schedule.replace(c, alarms + tasks)
 
+        synchronized(queue) {
+            // A tick made while this answer was on its way is newer than the answer.
+            val newer = store.ticks.associate { it.getString("id") to it.getBoolean("done") }
+            store.days = data.optJSONArray("days")?.objects().orEmpty().map { DayTask(it.getString("id"), it.getString("title"), it.getString("date"), if (it.isNull("time")) "" else it.getString("time"), newer[it.getString("id")] ?: it.getBoolean("done")) }
+        }
+
         val seen = store.noticeAt
         val notices = data.getJSONArray("notices").objects()
         // The first sync only notes where to start, so old messages aren't shown.
@@ -123,6 +147,7 @@ object Sync {
         store.noticeAt = maxOf(seen, notices.maxOfOrNull { it.getLong("at") } ?: 0, if (seen == 0L) data.getLong("now") else 0)
         store.syncedAt = now
         store.askedSignIn = false
+        Widget.refresh(c)
         Log.i(RingService.TAG, "Synced: ${alarms.size} alarms, ${tasks.size} reminders")
     }
 }

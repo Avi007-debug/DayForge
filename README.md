@@ -70,7 +70,8 @@ After one visit while signed in, every screen opens without a connection and sho
 
 - **Build:** open `android/` in Android Studio, or run `./gradlew assembleRelease` there with `JAVA_HOME` set to a JDK 17 or 21. The APK is written to `app/build/outputs/apk/release/`.
 - **Install:** download the APK from [Releases](https://github.com/Avi007-debug/DayForge/releases/latest) and open it on the phone, or run `adb install -r app-release.apk`.
-- **Release:** raise `versionCode` and `versionName` in `android/app/build.gradle.kts`, build, then publish the APK on GitHub Releases with a tag such as `v1.2`. Installed apps find it within about 12 hours and link to the download.
+- **Release:** raise `versionCode` and `versionName` in `android/app/build.gradle.kts`, build, then publish the APK on GitHub Releases with a tag such as `v1.2`. Copy the APK out of the build folder first, because the next build empties it. Installed apps find it within about 12 hours and link to the download.
+- **Widget:** long-press the DayForge icon, then **Widgets**. It lists today's tasks; tap a box to tick one off, a title to open it, or + to add one. Ticks made offline are sent later.
 - **Links:** DayForge links open in the app because `public/.well-known/assetlinks.json` lists the fingerprint of the signing key. A different key needs its own fingerprint there.
 - **Another site:** change `dayforge.url` in `android/gradle.properties`.
 - **Signing:** release builds use `android/keystore.properties` (`storeFile` and `password`) and a key named `dayforge`. Both files are ignored by Git. Back them up: without them, an update can't be installed over the old app. Without `keystore.properties`, the release APK is unsigned; use `assembleDebug` instead.

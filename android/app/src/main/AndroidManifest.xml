@@ -42,6 +42,13 @@
         </activity>
         <activity android:name=".SetupActivity" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout" android:exported="false" />
 
+        <receiver android:name=".Widget" android:exported="true" android:label="@string/widget_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget" />
+        </receiver>
+        <service android:name=".WidgetList" android:exported="false" android:permission="android.permission.BIND_REMOTEVIEWS" />
+        <activity android:name=".WidgetTap" android:excludeFromRecents="true" android:exported="false" android:noHistory="true" android:taskAffinity="" android:theme="@style/Invisible" />
+
         <!-- directBootAware: alarms also ring after a restart, before the phone is first unlocked. -->
         <activity
             android:name=".RingActivity"

@@ -1,0 +1,6 @@
+<resources>
+    <color name="widget_back">#FFFFFF</color>
+    <color name="widget_text">#252329</color>
+    <color name="widget_muted">#6D6570</color>
+    <color name="widget_brand">#C23457</color>
+</resources>
