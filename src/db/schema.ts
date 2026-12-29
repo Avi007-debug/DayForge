@@ -10,6 +10,7 @@ const id = () => uuid("id").primaryKey().defaultRandom();
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
 const createdAt = () => ts("created_at").notNull().defaultNow();
 
+/** Accounts, with each person's settings. */
 export const users = pgTable("users", {
   id: id(),
   email: text("email").notNull().unique(),
@@ -38,6 +39,7 @@ export const users = pgTable("users", {
   createdAt: createdAt(),
 }).enableRLS();
 
+/** Signed-in browsers and phones. */
 export const sessions = pgTable("sessions", {
   /** SHA-256 of the cookie token, so a leaked table does not leak sessions. */
   id: text("id").primaryKey(),
@@ -52,12 +54,14 @@ export const passwordResets = pgTable("password_resets", {
   expiresAt: ts("expires_at").notNull(),
 }, (t) => [index().on(t.userId)]).enableRLS();
 
+/** Counts recent attempts, such as sign-ins, to slow down abuse. */
 export const rateLimits = pgTable("rate_limits", {
   key: text("key").primaryKey(),
   count: integer("count").notNull(),
   resetAt: ts("reset_at").notNull(),
 }).enableRLS();
 
+/** Each person's AI settings and their own keys. */
 export const aiConfigs = pgTable("ai_configs", {
   userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
   enabled: boolean("enabled").notNull().default(true),
@@ -67,6 +71,7 @@ export const aiConfigs = pgTable("ai_configs", {
   keys: jsonb("encrypted_keys").$type<Partial<Record<ProviderId, string>>>().notNull().default({}),
 }).enableRLS();
 
+/** Sprints and their planning rules. */
 export const sprints = pgTable("sprints", {
   id: id(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
@@ -82,6 +87,7 @@ export const sprints = pgTable("sprints", {
   createdAt: createdAt(),
 }, (t) => [index().on(t.userId, t.status)]).enableRLS();
 
+/** The work in a sprint, such as "CSES 1 to 40", before it is split over days. */
 export const sprintItems = pgTable("sprint_items", {
   id: id(),
   sprintId: uuid("sprint_id").notNull().references(() => sprints.id, { onDelete: "cascade" }),
@@ -102,6 +108,7 @@ export const sprintItems = pgTable("sprint_items", {
   position: integer("position").notNull(),
 }, (t) => [uniqueIndex().on(t.sprintId, t.key)]).enableRLS();
 
+/** Plan previews that haven't been applied yet. */
 export const sprintDrafts = pgTable("sprint_drafts", {
   id: id(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
@@ -111,6 +118,7 @@ export const sprintDrafts = pgTable("sprint_drafts", {
   createdAt: createdAt(),
 }, (t) => [index().on(t.userId)]).enableRLS();
 
+/** Repeating tasks: the rule that creates each day's task. */
 export const taskSeries = pgTable("task_series", {
   id: id(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
@@ -123,6 +131,7 @@ export const taskSeries = pgTable("task_series", {
   template: jsonb("template").notNull(),
 }, (t) => [index().on(t.userId)]).enableRLS();
 
+/** Tasks, both planned by a sprint and added by hand. */
 export const tasks = pgTable("tasks", {
   id: id(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
@@ -151,6 +160,7 @@ export const tasks = pgTable("tasks", {
   createdAt: createdAt(),
 }, (t) => [index().on(t.userId, t.date), index().on(t.sprintId), uniqueIndex().on(t.seriesId, t.date)]).enableRLS();
 
+/** Checklist lines inside a task. */
 export const subtasks = pgTable("subtasks", {
   id: id(),
   taskId: uuid("task_id").notNull().references(() => tasks.id, { onDelete: "cascade" }),
@@ -187,6 +197,7 @@ export const focusSessions = pgTable("focus_sessions", {
   localDate: date("local_date").notNull(),
 }, (t) => [index().on(t.userId, t.localDate), index().on(t.taskId), uniqueIndex("focus_sessions_running_index").on(t.userId).where(sql`${t.endedAt} is null`)]).enableRLS();
 
+/** When to remind someone about a task. */
 export const reminders = pgTable("reminders", {
   id: id(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
@@ -195,6 +206,7 @@ export const reminders = pgTable("reminders", {
   sentAt: ts("sent_at"),
 }, (t) => [uniqueIndex().on(t.taskId), index().on(t.sentAt, t.fireAt)]).enableRLS();
 
+/** Alarms and standalone reminders. */
 export const alarms = pgTable("alarms", {
   id: id(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
@@ -215,6 +227,7 @@ export const alarms = pgTable("alarms", {
   createdAt: createdAt(),
 }, (t) => [index().on(t.userId), index().on(t.enabled, t.nextFireAt)]).enableRLS();
 
+/** The in-app notification list. */
 export const notifications = pgTable("notifications", {
   id: id(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
@@ -226,6 +239,7 @@ export const notifications = pgTable("notifications", {
   createdAt: createdAt(),
 }, (t) => [index().on(t.userId, t.createdAt)]).enableRLS();
 
+/** Browsers that receive push notifications. */
 export const pushSubscriptions = pgTable("push_subscriptions", {
   endpoint: text("endpoint").primaryKey(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
@@ -245,6 +259,7 @@ export const quotes = pgTable("quotes", {
   createdAt: createdAt(),
 }, (t) => [uniqueIndex().on(t.userId, t.localDate, t.slot)]).enableRLS();
 
+/** Accountability groups. */
 export const groups = pgTable("groups", {
   id: id(),
   name: text("name").notNull(),
@@ -254,6 +269,7 @@ export const groups = pgTable("groups", {
   createdAt: createdAt(),
 }).enableRLS();
 
+/** Who is in which group, and what they share there. */
 export const groupMembers = pgTable("group_members", {
   groupId: uuid("group_id").notNull().references(() => groups.id, { onDelete: "cascade" }),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
@@ -268,6 +284,7 @@ export const groupMembers = pgTable("group_members", {
   joinedAt: createdAt(),
 }, (t) => [primaryKey({ columns: [t.groupId, t.userId] }), index().on(t.userId)]).enableRLS();
 
+/** Tasks set for a whole group. */
 export const groupTasks = pgTable("group_tasks", {
   id: id(),
   groupId: uuid("group_id").notNull().references(() => groups.id, { onDelete: "cascade" }),
@@ -281,12 +298,14 @@ export const groupTasks = pgTable("group_tasks", {
   createdAt: createdAt(),
 }, (t) => [index().on(t.groupId, t.dueAt)]).enableRLS();
 
+/** Who has finished which group task. */
 export const groupCompletions = pgTable("group_completions", {
   groupTaskId: uuid("group_task_id").notNull().references(() => groupTasks.id, { onDelete: "cascade" }),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   completedAt: createdAt(),
 }, (t) => [primaryKey({ columns: [t.groupTaskId, t.userId] })]).enableRLS();
 
+/** The group's activity feed. */
 export const groupActivity = pgTable("group_activity", {
   id: id(),
   groupId: uuid("group_id").notNull().references(() => groups.id, { onDelete: "cascade" }),

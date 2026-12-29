@@ -16,7 +16,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "node tests/e2e/run.mjs --build",
-    "db:generate": "drizzle-kit generate",
+    "db:generate": "drizzle-kit generate && node scripts/db-docs.mjs",
+    "db:docs": "node scripts/db-docs.mjs",
     "db:migrate": "node scripts/migrate.mjs",
     "seed:demo": "node scripts/seed-demo.mjs",
     "icons": "node scripts/icons.mjs"
