@@ -1,0 +1,5 @@
+<resources>
+    <string name="short_add">Add task</string>
+    <string name="short_alarm">Reminders</string>
+    <string name="short_sprint">Sprint</string>
+</resources>

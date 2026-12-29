@@ -1,0 +1,11 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="add" android:enabled="true" android:icon="@drawable/ic_short_add" android:shortcutShortLabel="@string/short_add">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.dayforge.app" android:targetClass="com.dayforge.app.MainActivity"><extra android:name="path" android:value="/?new=1" /></intent>
+    </shortcut>
+    <shortcut android:shortcutId="alarm" android:enabled="true" android:icon="@drawable/ic_short_alarm" android:shortcutShortLabel="@string/short_alarm">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.dayforge.app" android:targetClass="com.dayforge.app.MainActivity"><extra android:name="path" android:value="/reminders" /></intent>
+    </shortcut>
+    <shortcut android:shortcutId="sprint" android:enabled="true" android:icon="@drawable/ic_short_sprint" android:shortcutShortLabel="@string/short_sprint">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.dayforge.app" android:targetClass="com.dayforge.app.MainActivity"><extra android:name="path" android:value="/sprint" /></intent>
+    </shortcut>
+</shortcuts>

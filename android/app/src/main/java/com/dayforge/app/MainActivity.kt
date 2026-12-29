@@ -1,21 +1,17 @@
 package com.dayforge.app
 
-import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.app.NotificationManager
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.PowerManager
-import android.provider.Settings
 import android.view.View
 import android.view.WindowInsets
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -27,6 +23,7 @@ import org.json.JSONObject
 class MainActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var frame: FrameLayout
+    private var visible = false
     private val site = Uri.parse(BuildConfig.BASE_URL)
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -56,18 +53,21 @@ class MainActivity : Activity() {
         setContentView(frame)
         colour(Store(this).dark)
         if (state == null || web.restoreState(state) == null) web.loadUrl(address(intent))
-        if (Build.VERSION.SDK_INT >= 33 && !notifications()) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+        if (!Access.ready(this) && !Access.prefs(this).getBoolean("setupSeen", false)) startActivity(Intent(this, SetupActivity::class.java))
         Sync.plan(this)
     }
 
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); if (intent.hasExtra("path")) web.loadUrl(address(intent)) }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); if (intent.hasExtra("path") || link(intent) != null) web.loadUrl(address(intent)) }
     override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); web.saveState(out) }
-    override fun onResume() { super.onResume(); web.onResume(); Sync.soon(this) }
-    override fun onPause() { CookieManager.getInstance().flush(); web.onPause(); super.onPause() }
+    override fun onResume() { super.onResume(); visible = true; web.onResume(); Sync.soon(this) }
+    override fun onPause() { visible = false; CookieManager.getInstance().flush(); web.onPause(); super.onPause() }
     override fun onDestroy() { web.destroy(); super.onDestroy() }
     @Deprecated("Deprecated in Java") override fun onBackPressed() { if (web.canGoBack()) web.goBack() else moveTaskToBack(true) }
 
-    private fun address(i: Intent) = BuildConfig.BASE_URL + (i.getStringExtra("path")?.takeIf { it.startsWith("/") } ?: "/")
+    /** The path of a link to the site that opened the app. */
+    private fun link(i: Intent) = i.data?.takeIf { it.scheme == site.scheme && it.authority == site.authority }
+        ?.let { (it.encodedPath?.ifEmpty { null } ?: "/") + (it.encodedQuery?.let { q -> "?$q" } ?: "") + (it.encodedFragment?.let { f -> "#$f" } ?: "") }
+    private fun address(i: Intent) = BuildConfig.BASE_URL + (link(i) ?: i.getStringExtra("path")?.takeIf { it.startsWith("/") } ?: "/")
 
     private fun colour(dark: Boolean) {
         val bg = Color.parseColor(if (dark) "#151316" else "#FFF9FA")
@@ -79,32 +79,17 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun notifications() = getSystemService(NotificationManager::class.java).areNotificationsEnabled()
-    private fun fullScreen() = Build.VERSION.SDK_INT < 34 || getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
-    private fun battery() = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
-
-    /** Opens the first setting that still needs attention. */
-    @SuppressLint("BatteryLife", "InlinedApi")
-    private fun fix() {
-        val me = Uri.parse("package:$packageName")
-        when {
-            !notifications() -> if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))
-                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
-            else startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
-            !Schedule.exactAllowed(this) -> startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, me))
-            !fullScreen() -> startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, me))
-            !battery() -> startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, me))
-        }
-    }
-
     /** What the page can call. See src/lib/native.ts. */
     private inner class Bridge {
         @JavascriptInterface fun sync() = Sync.soon(this@MainActivity)
         @JavascriptInterface fun signedOut() = Sync.signedOut(this@MainActivity)
         @JavascriptInterface fun theme(dark: Boolean) { Store(this@MainActivity).dark = dark; runOnUiThread { colour(dark) } }
-        @JavascriptInterface fun fix() = runOnUiThread { runCatching { this@MainActivity.fix() } }
+        @JavascriptInterface fun fix() = runOnUiThread { startActivity(Intent(this@MainActivity, SetupActivity::class.java)) }
+        @JavascriptInterface fun share(title: String, url: String) = runOnUiThread {
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, title).putExtra(Intent.EXTRA_TEXT, "$title: $url"), null))
+        }
         @JavascriptInterface fun status(): String = Store(this@MainActivity).let {
-            JSONObject().put("notifications", notifications()).put("fullScreen", fullScreen()).put("exact", Schedule.exactAllowed(this@MainActivity)).put("battery", battery())
+            JSONObject().put("notifications", Access.notifications(this@MainActivity)).put("fullScreen", Access.fullScreen(this@MainActivity)).put("exact", Schedule.exactAllowed(this@MainActivity)).put("battery", Access.battery(this@MainActivity))
                 .put("scheduled", it.entries.count { e -> e.kind != TASK }).put("syncedAt", it.syncedAt).toString()
         }
     }
@@ -114,6 +99,12 @@ class MainActivity : Activity() {
             val url = request.url
             if (url.scheme == site.scheme && url.authority == site.authority) return false
             if (url.scheme in listOf("https", "http", "mailto", "tel")) runCatching { startActivity(Intent(Intent.ACTION_VIEW, url)) }
+            return true
+        }
+
+        // Android can stop the page to free memory. Without this, the whole app would close.
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            if (visible) startActivity(Intent(this@MainActivity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)) else finish()
             return true
         }
 
