@@ -6,10 +6,12 @@ import type { SprintList } from "@/app/api/sprints/route";
 import { HeatStrip } from "@/components/sprint/heat-strip";
 import { PlanView } from "@/components/sprint/plan-view";
 import { AddDetails, NewSprint, type Active } from "@/components/sprint/planner";
+import { useTaskEditor } from "@/components/tasks/editor";
 import { Bar, Button, ErrorNote, Field, Input, Loading, Menu, MenuItem, Modal, PageHeader } from "@/components/ui";
 import { act, request, useApi, useMe } from "@/lib/client";
 import { addDays, formatDate, zoned } from "@/lib/dates";
 import { planToText } from "@/server/planner/labels";
+import { isManual, lightestDay } from "@/server/planner/manual";
 import type { PlanTask } from "@/server/planner/types";
 
 export default function SprintPage() {
@@ -28,12 +30,16 @@ function Current({ s, onNew }: { s: Active; onNew: () => void }) {
   const today = zoned(useMe().timezone).date;
   const [dialog, setDialog] = useState<"" | "rename" | "delete">("");
   const [name, setName] = useState(s.name);
+  const { create } = useTaskEditor();
+  const lightest = lightestDay(s, today);
+  const own = s.tasks.filter((t) => isManual(t.itemKey) && !t.spilledAt).length;
   const tasks = s.tasks as unknown as (PlanTask & { id: string; completedAt: string | null })[];
   const load = Array.from({ length: s.days }, (_, i) => { const date = addDays(s.startDate, i); const t = tasks.filter((x) => x.date === date); return { date, minutes: t.reduce((n, x) => n + x.minutes, 0), done: t.reduce((n, x) => n + (x.completedAt ? x.minutes : 0), 0) }; });
   const copy = () => navigator.clipboard.writeText(planToText({ items: s.items, blocks: s.blocks, tasks })).then(() => toast.success("Plan copied"), () => toast.error("The browser blocked copying."));
   return (
     <div className="space-y-6">
       <PageHeader title={s.name} sub={`${formatDate(s.startDate)} to ${formatDate(s.endDate)}`}>
+        {lightest && <Button onClick={() => create({ inSprint: true, date: lightest })}><Plus /> Add to sprint</Button>}
         <Button variant="outline" onClick={copy}><ClipboardCopy /> Copy as text</Button><Button variant="outline" onClick={onNew}><Plus /> New sprint</Button>
         <Menu trigger={<Button variant="ghost" size="icon" aria-label="Sprint actions"><MoreVertical /></Button>}><MenuItem onSelect={() => { setName(s.name); setDialog("rename"); }}><Pencil /> Rename</MenuItem><MenuItem danger onSelect={() => setDialog("delete")}><Trash2 /> Delete sprint</MenuItem></Menu>
       </PageHeader>
@@ -47,7 +53,7 @@ function Current({ s, onNew }: { s: Active; onNew: () => void }) {
         <form id="rename" onSubmit={async (e) => { e.preventDefault(); if (await act(() => request(`/api/sprints/${s.id}`, "PATCH", { name }), "Sprint renamed")) setDialog(""); }}><Field label="Name"><Input value={name} maxLength={80} required onChange={(e) => setName(e.target.value)} /></Field></form>
       </Modal>
       <Modal open={dialog === "delete"} onOpenChange={() => setDialog("")} title="Delete this sprint?" footer={<><Button variant="ghost" onClick={() => setDialog("")}>Keep sprint</Button><Button variant="danger" onClick={() => act(() => request(`/api/sprints/${s.id}`, "DELETE"), "Sprint deleted")}>Delete sprint</Button></>}>
-        <p>This removes the sprint and its {tasks.length} tasks from your calendar. Your streak and other tasks are kept.</p>
+        <p>This removes the sprint and its {tasks.length - own} planned tasks from your calendar. Your streak and {own ? "the tasks you added yourself" : "other tasks"} are kept.</p>
       </Modal>
     </div>
   );

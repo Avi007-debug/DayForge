@@ -2,11 +2,15 @@ import { size, subtract, union } from "./segments";
 import type { Interpretation, Op, PlanItem } from "./types";
 import { findKnown, guessCategory, slug } from "./vocabulary";
 import { mainLabel } from "./labels";
+import { isManual } from "./manual";
 
-const find = (items: PlanItem[], title: string) => {
+/** `op` is given when looking for the item to change, which must not turn a hand-added task into a range or count. */
+const find = (items: PlanItem[], title: string, op?: Op) => {
   const key = slug(findKnown(title)?.title ?? title);
-  const own = items.filter((i) => !i.spillover);
-  return own.find((i) => i.key === key) ?? own.find((i) => i.key.includes(key) || key.includes(i.key));
+  const own = items.filter((i) => !i.spillover && !isManual(i.key));
+  return own.find((i) => i.key === key)
+    ?? (op?.segments?.length || op?.count ? undefined : items.find((i) => isManual(i.key) && slug(i.title) === slug(title)))
+    ?? own.find((i) => i.key.includes(key) || key.includes(i.key));
 };
 
 function create(op: Op): PlanItem {
@@ -36,7 +40,7 @@ export function applyOps(existing: PlanItem[], interpretation: Interpretation) {
   const warnings: string[] = [];
 
   for (const op of interpretation.ops) {
-    const item = find(items, op.title);
+    const item = find(items, op.title, op);
     if (op.action === "remove") {
       if (!item) { warnings.push(`"${op.title}" isn't in this sprint, so there was nothing to remove.`); continue; }
       // "Remove CSES 10-15" and "remove 1 VC" take away part of an item.

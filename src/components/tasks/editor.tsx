@@ -1,13 +1,15 @@
 "use client";
 import { CheckCircle2, Copy, Plus, RotateCcw, Trash2, X } from "lucide-react";
+import type { SprintList } from "@/app/api/sprints/route";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { act, request, useApi, useMe } from "@/lib/client";
 import { formatDate, fromMinutes, toMinutes, zoned } from "@/lib/dates";
 import { CATEGORIES } from "@/lib/types";
-import { Button, Checkbox, ErrorNote, Field, Input, Loading, Modal, Select, Textarea, WeekdayPicker } from "../ui";
+import { isManual, lightestDay } from "@/server/planner/manual";
+import { Button, Checkbox, ErrorNote, Field, Input, Loading, Modal, Select, SwitchRow, Textarea, WeekdayPicker } from "../ui";
 import { REMINDERS, type Task } from "./types";
 
-type Preset = Partial<Pick<Task, "date" | "startTime" | "durationMinutes" | "title">>;
+type Preset = Partial<Pick<Task, "date" | "startTime" | "durationMinutes" | "title">> & { inSprint?: boolean };
 /** The day a new task starts on when none is given. The phone calendar points this at the chosen day. */
 export const newTaskDay: { date?: string } = {};
 const Ctx = createContext<{ create: (p?: Preset) => void; open: (id: string) => void }>(null!);
@@ -53,6 +55,15 @@ function Form({ task, preset, close }: { task?: Task; preset?: Preset; close: ()
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  // Only a sprint that is still running can take tasks, and only ones that don't repeat.
+  const sprint = useApi<SprintList>("/api/sprints").data?.active;
+  const planned = !!task?.sprintId && !isManual(task.sprintItemKey);
+  const [inSprint, setInSprint] = useState(!!task?.sprintId || !!preset?.inSprint);
+  const today = zoned(me.timezone).date;
+  const lightest = sprint ? lightestDay(sprint, today) : null;
+  const canJoin = !planned && !task?.seriesId && repeat === "none" && (task?.sprintId ? true : !!lightest);
+  const current = canJoin && !!sprint && (!task?.sprintId || task.sprintId === sprint.id);
+  const outside = current && inSprint && (f.date < sprint.startDate || f.date > sprint.endDate);
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
   const end = f.startTime ? fromMinutes(toMinutes(f.startTime) + f.durationMinutes) : "";
   const addSub = () => { if (sub.trim()) { setSubs([...subs, { title: sub.trim(), done: false }]); setSub(""); } };
@@ -61,7 +72,7 @@ function Form({ task, preset, close }: { task?: Task; preset?: Preset; close: ()
     e.preventDefault();
     setError(""); setBusy(true);
     const pending = sub.trim() ? [...subs, { title: sub.trim(), done: false }] : subs;
-    const body = { ...f, startTime: f.startTime || null, subtasks: pending };
+    const body = { ...f, startTime: f.startTime || null, subtasks: pending, ...(canJoin ? { inSprint } : {}) };
     try {
       if (task) await request(`/api/tasks/${task.id}`, "PATCH", { ...body, scope });
       else await request("/api/tasks", "POST", { ...body, recurrence: repeat === "none" ? null : { freq: repeat, weekdays: repeat === "weekly" ? weekdays : [], until: until || null } });
@@ -91,6 +102,10 @@ function Form({ task, preset, close }: { task?: Task; preset?: Preset; close: ()
           <Field label="Category"><Select value={f.category} onChange={(e) => set("category", e.target.value)}>{Object.entries(CATEGORIES).map(([k, c]) => <option key={k} value={k}>{c.label}</option>)}</Select></Field>
           <Field label="Priority"><Select value={f.priority} onChange={(e) => set("priority", e.target.value as Task["priority"])}><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></Select></Field>
         </div>
+        {canJoin && <div className="rounded-lg border px-3">
+          <SwitchRow label="Add to sprint" hint={!inSprint || !sprint ? "Counts towards your sprint's progress." : outside ? `Choose a date from ${formatDate(sprint.startDate)} to ${formatDate(sprint.endDate)}.` : "Stays on the date you choose when the sprint is replanned."} checked={inSprint} onCheckedChange={setInSprint} />
+          {current && inSprint && !task?.completedAt && lightest && lightest !== f.date && <Button size="sm" variant="ghost" className="mb-2 -ml-3 text-strong" onClick={() => set("date", lightest)}>Move to the lightest day, {formatDate(lightest)}</Button>}
+        </div>}
         <Field label="Reminder" hint={!f.startTime && f.reminderMinutes !== null ? "With no start time, this counts back from 9:00 AM." : undefined}>
           <Select value={f.reminderMinutes === null ? "" : f.reminderMinutes} onChange={(e) => set("reminderMinutes", e.target.value === "" ? null : Number(e.target.value))}>
             {REMINDERS.map(([v, l]) => <option key={l} value={v ?? ""}>{l}</option>)}
@@ -111,7 +126,7 @@ function Form({ task, preset, close }: { task?: Task; preset?: Preset; close: ()
           {repeat !== "none" && <Field label="Repeat until" hint="Leave empty to repeat with no end date."><Input type="date" min={f.date} value={until} onChange={(e) => setUntil(e.target.value)} /></Field>}
         </div>}
         {task?.seriesId && <Field label="Apply changes to"><Select value={scope} onChange={(e) => setScope(e.target.value as typeof scope)}><option value="one">Only {formatDate(task.date)}</option><option value="following">This and later repeats</option></Select></Field>}
-        {task?.sprintId && <p className="text-sm text-muted">{task.locked ? "You've edited this sprint task, so AI updates leave it as it is." : "Part of your sprint. Once you edit it, AI updates leave it as it is."}</p>}
+        {planned && task && <p className="text-sm text-muted">{task.locked ? "You've edited this sprint task, so AI updates leave it as it is." : "Part of your sprint. Once you edit it, AI updates leave it as it is."}</p>}
         {error && <p role="alert" className="font-medium text-danger">{error}</p>}
       </form>
     </Modal>

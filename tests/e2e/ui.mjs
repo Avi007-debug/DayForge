@@ -47,9 +47,12 @@ async function planning({ base, ok, page, shot, button }) {
   await page.getByLabel("What should change in this sprint?").fill("Add 32 binary search questions and 2 VC also"); await button("Preview changes").click();
   await page.getByRole("dialog").getByText("Added DSA — Binary Search (32 Qs)").waitFor(); await shot("04-update"); await button("Apply changes").click();
   await page.getByText("DSA — Binary Search (32 Qs)").first().waitFor(); await page.getByRole("dialog").waitFor({ state: "detached" }); await shot("05-sprint");
+  await button("Add to sprint").click(); await page.getByLabel("Title").fill("Read the CAP paper"); ok("the sprint's own button turns the switch on", await page.getByRole("switch", { name: "Add to sprint" }).isChecked()); await shot("05b-add-to-sprint");
+  await page.getByRole("dialog").getByRole("button", { name: "Add task" }).click(); await page.getByRole("dialog").waitFor({ state: "detached" }); await page.getByText("Read the CAP paper").first().waitFor();
   await page.goto(`${base}/`);
   await page.getByLabel("Quick add a task").fill("Mock interview today at 11 PM for 45 min"); await page.getByRole("button", { name: "Add", exact: true }).click();
   await page.getByRole("button", { name: /^Mock interview/ }).waitFor();
+  await button("Add to sprint").click(); await page.getByText("Added to your sprint").waitFor(); ok("quick add offers the sprint", await page.evaluate(() => fetch("/api/sprints").then((r) => r.json()).then((d) => d.active.items.some((i) => /^Mock interview/.test(i.title)))));
   await page.getByRole("checkbox", { name: /^Complete/ }).first().click(); await page.getByText("1 day", { exact: true }).waitFor(); await shot("06-today");
   ok("quote names the target package", /₹20 LPA/.test(await page.locator("blockquote").innerText()));
 

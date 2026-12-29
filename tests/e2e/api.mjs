@@ -45,8 +45,11 @@ export async function api(base, mock, ok) {
   const p1 = (await a.raw("/api/sprints/preview", "POST", { prompt: "CSES 1-15 questions\nSystem Design 31-40\n2 VC" })).data;
   ok("providers fall through to Groq", /^Groq/.test(p1.plan?.source) && /gemini: Rate limit/.test(p1.note), [p1.plan?.source, p1.note]);
   ok("the user's key is sent only to its provider", mock.calls.some((x) => x.url.startsWith("/groq") && x.auth === "Bearer groq-secret-key") && !mock.calls.some((x) => x.url.startsWith("/groq") && /gem-secret/.test(x.auth)));
-  const titles = (p, n) => p.tasks.filter((t) => t.block === n).map((t) => t.title);
-  ok("AI plan matches the brief", JSON.stringify([1, 2, 3, 4].map((n) => titles(p1.plan, n).sort())) === JSON.stringify([["CSES — 1–4", "System Design — 31–33"], ["1 VC", "CSES — 5–8", "System Design — 34–36"], ["CSES — 9–12", "System Design — 37–38"], ["1 VC", "CSES — 13–15", "System Design — 39–40"]]), p1.plan.tasks);
+  // Each subtask's numbers per item, whatever days they landed on: "cses 1-4".
+  const parts = (p, n) => ["cses", "system-design", "vc"].flatMap((k) => { const t = p.tasks.filter((x) => x.block === n && x.itemKey === k), nums = t.flatMap((x) => (x.segments ?? []).flat()); return t.length ? [`${k} ${nums.length ? `${Math.min(...nums)}-${Math.max(...nums)}` : t.reduce((m, x) => m + x.units, 0)}`] : []; });
+  ok("AI plan matches the brief", [1, 2, 3, 4].map((n) => parts(p1.plan, n).join()).join("|") === "cses 1-4,system-design 31-33|cses 5-8,system-design 34-36,vc 1|cses 9-12,system-design 37-38|cses 13-15,system-design 39-40,vc 1", p1.plan.tasks);
+  const perDay = Object.values(Object.groupBy(p1.plan.tasks, (t) => t.date)).map((l) => l.reduce((m, t) => m + t.minutes, 0));
+  ok("every day of the sprint gets a similar amount", perDay.length === 14 && Math.max(...perDay) - Math.min(...perDay) <= 60, perDay);
   mock.groqReply = JSON.stringify({ ops: [op({ title: "CSES", kind: "range", segments: [[1, 99]] })] });
   ok("an AI answer with invented numbers is rejected", (await a.raw("/api/sprints/preview", "POST", { prompt: "CSES 1-15" })).data.plan.source === "Built-in planner");
   await a.raw("/api/ai", "PATCH", { enabled: false });
@@ -54,10 +57,10 @@ export async function api(base, mock, ok) {
   const sprintId = (await a.raw("/api/sprints/apply", "POST", { draftId: p1.draftId })).data.id;
   ok("a draft can be applied only once", (await a.raw("/api/sprints/apply", "POST", { draftId: p1.draftId })).status === 409);
   let s = (await a.raw("/api/sprints")).data.active;
-  ok("the sprint is saved with its tasks", s?.id === sprintId && s.tasks.length === 10, s?.tasks.length);
-  const first = s.tasks.find((t) => t.title === "CSES — 1–4"), sd = s.tasks.find((t) => t.title === "System Design — 34–36");
+  ok("the sprint is saved with its tasks", s?.id === sprintId && s.tasks.length === p1.plan.tasks.length, s?.tasks.length);
+  const early = s.tasks.filter((t) => t.itemKey === "cses" && t.block === 1), first = early[0], sd = s.tasks.find((t) => t.itemKey === "system-design" && t.block === 2);
   const stale = (await a.raw(`/api/sprints/${sprintId}/preview`, "POST", { prompt: "Add 32 binary search questions and 2 VC also." })).data;
-  await a.raw(`/api/tasks/${first.id}/complete`, "POST", { done: true });
+  for (const t of early) await a.raw(`/api/tasks/${t.id}/complete`, "POST", { done: true });
   ok("a stale preview can't be applied", (await a.raw("/api/sprints/apply", "POST", { draftId: stale.draftId })).status === 409);
   await a.raw(`/api/tasks/${sd.id}`, "PATCH", { notes: "Read the paper", startTime: "18:00" });
   const upd = (await a.raw(`/api/sprints/${sprintId}/preview`, "POST", { prompt: "Add 32 binary search questions and 2 VC also." })).data;
@@ -70,6 +73,25 @@ export async function api(base, mock, ok) {
   ok("new sprint lists unfinished work as spillover", (await a.raw("/api/sprints/preview", "POST", { prompt: "CSES 14-30" }).then(async ({ data }) => { await a.raw("/api/sprints/apply", "POST", { draftId: data.draftId }); return data.plan.items.filter((i) => i.spillover).map((i) => JSON.stringify(i.segments ?? i.count)); })).includes("[[5,13]]"));
   const after = (await a.raw("/api/sprints")).data;
   ok("the old sprint is closed", after.past.length === 1 && after.active.id !== sprintId);
+  // Tasks added to the sprint by hand.
+  const active = async (who = a) => (await who.raw("/api/sprints")).data.active, day = ist().date;
+  const mine = (await a.raw("/api/tasks", "POST", { title: "Email the mentor", date: day, durationMinutes: 40, notes: "own-note", subtasks: [{ title: "Draft it" }], inSprint: true })).data;
+  let now = await active();
+  ok("a task can be added to the sprint by hand", now.tasks.some((t) => t.id === mine.id) && now.items.some((i) => i.title === "Email the mentor" && i.minutesPerUnit === 40), now.items);
+  ok("a hand-added task needs a date in the sprint, no repeat, and a sprint", (await a.raw("/api/tasks", "POST", { title: "x", date: "2020-01-01", inSprint: true })).status === 400 && (await a.raw("/api/tasks", "POST", { title: "x", date: day, inSprint: true, recurrence: { freq: "daily" } })).status === 400 && (await b.raw("/api/tasks", "POST", { title: "x", date: day, inSprint: true })).status === 409);
+  await a.raw(`/api/tasks/${mine.id}`, "PATCH", { title: "Email my mentor", durationMinutes: 50 });
+  await a.raw("/api/sprints/apply", "POST", { draftId: (await a.raw(`/api/sprints/${now.id}/preview`, "POST", { prompt: "" })).data.draftId });
+  now = await active(); ok("spreading work leaves it on its day, edits included", now.tasks.find((t) => t.id === mine.id)?.date === day && now.items.some((i) => i.title === "Email my mentor" && i.minutesPerUnit === 50), now.items);
+  await a.raw(`/api/tasks/${mine.id}`, "PATCH", { inSprint: false }); now = await active();
+  ok("it can be taken out and stays a task", !now.items.some((i) => i.title === "Email my mentor") && (await a.raw(`/api/tasks/${mine.id}`)).data.sprintId === null);
+  await a.raw(`/api/tasks/${mine.id}`, "PATCH", { inSprint: true });
+  const renewed = (await a.raw("/api/sprints/preview", "POST", { prompt: "CSES 14-30" })).data; await a.raw("/api/sprints/apply", "POST", { draftId: renewed.draftId }); now = await active();
+  const carried = now.tasks.filter((t) => t.title === "Email my mentor"), full = (await a.raw(`/api/tasks/${carried[0]?.id}`)).data;
+  ok("it spills over with its notes and subtasks", carried.length === 1 && full.notes === "own-note" && full.subtasks[0]?.title === "Draft it" && full.durationMinutes === 50, full);
+  await b.raw("/api/sprints/apply", "POST", { draftId: (await b.raw("/api/sprints/preview", "POST", { prompt: "CSES 1-4" })).data.draftId });
+  const keep = (await b.raw("/api/tasks", "POST", { title: "Keep me", date: day })).data; await b.raw(`/api/tasks/${keep.id}`, "PATCH", { inSprint: true });
+  await b.raw(`/api/sprints/${(await active(b)).id}`, "DELETE"); const left = (await b.raw(`/api/tasks?from=${day}&to=${day}`)).data.tasks;
+  ok("deleting a sprint keeps hand-added tasks", left.map((t) => t.title).join() === "Keep me", left); await b.raw(`/api/tasks/${keep.id}`, "DELETE");
   ok("an empty prompt gets a helpful error", (await a.raw("/api/sprints/preview", "POST", { prompt: "please" })).status === 422);
 
   // Tasks.

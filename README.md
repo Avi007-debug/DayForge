@@ -25,9 +25,9 @@ For a faster production build on your own machine: `npm run build && npm start`.
 
 1. **Interpret.** Your prompt becomes structured operations: add, set or remove a range, count, topic or one-off. Groq, Gemini, OpenRouter and Ollama are tried in the order you choose; the built-in rules are always last. Replies are checked against a schema, and rejected if they contain amounts you didn't type or lose a range you did.
 2. **Merge.** Operations are applied to the current sprint's items (`src/server/planner/items.ts`).
-3. **Schedule.** `src/server/planner/schedule.ts` divides the work. It is ordinary code, not AI, and checks that every number is planned exactly once before returning.
+3. **Schedule.** `src/server/planner/schedule.ts` divides the work. It is ordinary code, not AI, and checks that every number is planned exactly once before returning. Each subtask's work is levelled over its days, so none is empty while another is full.
 
-Finished and hand-edited tasks are never moved by an update. A preview is saved as a draft and only changes the sprint when applied; if the sprint changed in between, it asks you to preview again.
+Finished, hand-edited and hand-added tasks are never moved by an update. Any one-time task can be put in the sprint by hand; it gets an item of its own (`src/server/planner/manual.ts`). A preview is saved as a draft and only changes the sprint when applied; if the sprint changed in between, it asks you to preview again.
 
 ## AI providers
 

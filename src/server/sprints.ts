@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, inArray, isNull, lt } from "drizzle-orm";
 import { z } from "zod";
-import { getDb, sprintDrafts, sprintItems, sprints, tasks, type DB } from "@/db";
+import { getDb, sprintDrafts, sprintItems, sprints, subtasks, tasks, type DB } from "@/db";
 import { addDays, formatDate } from "@/lib/dates";
 import { PROVIDER_LABEL } from "@/lib/types";
 import { interpret, type Interpreted } from "./ai/interpret";
@@ -9,6 +9,7 @@ import type { User } from "./auth";
 import { HttpError, notFound } from "./http";
 import { applyOps, mergeSpillover } from "./planner/items";
 import { mainLabel } from "./planner/labels";
+import { isManual } from "./planner/manual";
 import { blockForDate, defaultBlocks, schedule, windowsFor, type FixedTask } from "./planner/schedule";
 import { size, union } from "./planner/segments";
 import { PlannerError, type Interpretation, type PlanItem, type SprintPlan } from "./planner/types";
@@ -162,6 +163,7 @@ export async function applyDraft(user: User, draftId: string, name?: string) {
     const { plan } = d.plan as Draft;
     const fields = { name: name || plan.name, startDate: plan.startDate, days: plan.days, blockCount: plan.blockCount, constraints: plan.constraints };
     let id: string;
+    let moved: (typeof tasks.$inferSelect)[] = [];
 
     if (d.sprintId) {
       id = d.sprintId;
@@ -183,7 +185,7 @@ export async function applyDraft(user: User, draftId: string, name?: string) {
       if (ids.length) {
         await tx.update(sprints).set({ status: "closed" }).where(inArray(sprints.id, ids));
         if (plan.spillFrom) {
-          const moved = await tx.update(tasks).set({ spilledAt: new Date() }).where(and(eq(tasks.sprintId, plan.spillFrom), isNull(tasks.completedAt))).returning();
+          moved = await tx.update(tasks).set({ spilledAt: new Date() }).where(and(eq(tasks.sprintId, plan.spillFrom), isNull(tasks.completedAt))).returning();
           await syncReminders(tx, user, moved);
         }
       }
@@ -196,12 +198,30 @@ export async function applyDraft(user: User, draftId: string, name?: string) {
     const category = new Map(plan.items.map((i) => [i.key, i.category]));
     const fresh = plan.tasks.filter((t) => !t.existingId);
     if (fresh.length) {
-      await tx.insert(tasks).values(fresh.map((t) => ({
+      const made = await tx.insert(tasks).values(fresh.map((t) => ({
         userId: user.id, sprintId: id, sprintItemKey: t.itemKey, block: t.block, title: t.title, date: t.date, durationMinutes: Math.min(1440, t.minutes),
         segments: t.segments, units: t.units, category: category.get(t.itemKey)!, priority: priority.get(t.itemKey)!,
-      })));
+      }))).returning();
+      // A hand-added task that spills over keeps what was written in it.
+      const plain = (key: string | null) => (key ?? "").replace(/^spill-/, "");
+      for (const old of moved.filter((t) => isManual(t.sprintItemKey))) {
+        const next = made.find((t) => plain(t.sprintItemKey) === plain(old.sprintItemKey));
+        if (!next) continue;
+        await tx.update(tasks).set({ description: old.description, notes: old.notes }).where(eq(tasks.id, next.id));
+        await tx.update(subtasks).set({ taskId: next.id }).where(eq(subtasks.taskId, old.id));
+      }
     }
     return { id };
+  });
+}
+
+/** Deletes a sprint and its planned tasks. Tasks the person added themselves stay on the calendar. */
+export async function deleteSprint(user: User, id: string) {
+  const s = await ownSprint(user, id);
+  await (await getDb()).transaction(async (tx) => {
+    const own = (await tx.select().from(tasks).where(and(eq(tasks.sprintId, s.id), isNull(tasks.spilledAt)))).filter((t) => isManual(t.sprintItemKey)).map((t) => t.id);
+    if (own.length) await tx.update(tasks).set({ sprintId: null, sprintItemKey: null, block: null, units: null, locked: false }).where(inArray(tasks.id, own));
+    await tx.delete(sprints).where(eq(sprints.id, s.id));
   });
 }
 export { mainLabel };

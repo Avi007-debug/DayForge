@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { addDays, weekday } from "@/lib/dates";
 import { interpretWithRules } from "@/server/planner/interpret";
 import { applyOps, mergeSpillover } from "@/server/planner/items";
 import { mainLabel, planToText } from "@/server/planner/labels";
+import { lightestDay, manualKey } from "@/server/planner/manual";
 import { defaultBlocks, schedule, type FixedTask } from "@/server/planner/schedule";
 import { size } from "@/server/planner/segments";
 import type { PlanItem, PlanTask } from "@/server/planner/types";
@@ -124,6 +126,26 @@ describe("distribution rules", () => {
       expect(p.tasks.filter((t) => t.itemKey === "vc").reduce((s, t) => s + t.units!, 0)).toBe(n);
     }
   });
+  it("spreads each subtask evenly over its days", () => {
+    for (const prompt of ["CSES 1-15\nSystem Design 31-40\n2 VC", "CSES 1-40\nSystem Design 1-10\nGraphs revision\n4 VC", "32 binary search\nSubmit resume", "CSES 1-40\nmax 2 hours a day\nno weekends"]) for (const days of [7, 14, 21]) {
+      const p = plan(prompt, [], [], { days });
+      const load = minutesByDay(p.tasks);
+      for (const b of p.blocks) {
+        const mine = p.tasks.filter((t) => t.block === b.index);
+        const sizes = mine.flatMap((t) => Array<number>(t.units ?? 1).fill(t.minutes / (t.units ?? 1)));
+        const dates = Array.from({ length: 21 }, (_, i) => addDays(b.from, i)).filter((d) => d <= b.to && !(prompt.includes("weekends") && [0, 6].includes(weekday(d))));
+        const loads = dates.map((d) => load.get(d) ?? 0);
+        // Never further apart than one piece of work, so no day is empty while another has two.
+        expect(Math.max(...loads) - Math.min(...loads)).toBeLessThanOrEqual(Math.max(...sizes));
+      }
+    }
+  });
+  it("gives a subtask that is partly over a smaller share", () => {
+    const start = plan("CSES 1-40");
+    const p = plan("", start.items, [], { today: "2026-12-31" }); // Only the last of subtask 1's four days is left.
+    const loads = [...minutesByDay(p.tasks).values()];
+    expect(Math.max(...loads) - Math.min(...loads)).toBeLessThanOrEqual(60);
+  });
   it("keeps to the daily limit and skips off days", () => {
     const p = plan("CSES 1-24\nSystem Design 1-8\nmax 2 hours a day\nno weekends");
     expect(p.warnings).toEqual([]);
@@ -176,6 +198,20 @@ describe("updating a sprint", () => {
     const vc: FixedTask[] = [{ id: "a", itemKey: "vc", title: "2 VC", date: today, minutes: 120, segments: null, units: 2, completed: true }];
     const p = plan("change VC to 1", start.items, vc);
     expect(mainLabel(p.items[1])).toBe("2 VC");
+  });
+  it("leaves tasks added by hand alone, and removes them by name", () => {
+    const own: PlanItem = { key: manualKey("a"), title: "Solve 5 CSES questions", longTitle: "Solve 5 CSES questions", category: "dsa", kind: "single", segments: null, count: null, unit: null, minutesPerUnit: 60, priority: "medium", deadline: null, dependsOn: null, spillover: false };
+    const kept: FixedTask = { id: "a", itemKey: own.key, title: own.title, date: "2026-12-30", minutes: 60, segments: null, units: 1, completed: false };
+    const p = plan("add CSES 1-10", [own], [kept]);
+    expect(p.items.map(mainLabel)).toEqual(["Solve 5 CSES questions", "CSES — 1–10 Qs"]);
+    expect(p.tasks.filter((t) => t.itemKey === own.key)).toMatchObject([{ existingId: "a", date: "2026-12-30" }]);
+    const buy = { ...own, title: "Buy milk", longTitle: "Buy milk" };
+    expect(plan("remove buy milk", [buy, ...start.items]).items.map((i) => i.key)).toEqual(["cses", "vc"]);
+  });
+  it("finds the lightest day that isn't a day off", () => {
+    const s = { startDate: today, days: 5, constraints: { ...base, offWeekdays: [3] }, tasks: [{ date: "2026-12-28", minutes: 30 }, { date: "2026-12-29", minutes: 60 }, { date: "2026-12-31", minutes: 20 }, { date: "2027-01-01", minutes: 90 }] };
+    expect(lightestDay(s, today)).toBe("2026-12-31");
+    expect(lightestDay(s, "2027-01-02")).toBeNull();
   });
   it("refuses when no days are left", () => {
     expect(() => plan("add 2 VC", start.items, [], { today: "2027-02-01" })).toThrow(/no days left/);

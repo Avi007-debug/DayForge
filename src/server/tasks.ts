@@ -1,11 +1,12 @@
 import "server-only";
-import { and, asc, eq, gte, inArray, isNull, lt, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import { completions, getDb, reminders, sprintItems, sprints, subtasks, tasks, taskSeries, type DB } from "@/db";
-import { addDays, toInstant, weekday, zoned } from "@/lib/dates";
+import { addDays, formatDate, toInstant, weekday, zoned } from "@/lib/dates";
 import { CATEGORY_IDS } from "@/lib/types";
 import type { User } from "./auth";
-import { notFound } from "./http";
+import { HttpError, notFound } from "./http";
+import { isManual, manualKey } from "./planner/manual";
 import { size, subtract } from "./planner/segments";
 
 export const zDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a valid date.")
@@ -23,6 +24,8 @@ const fields = z.object({
   durationMinutes: z.number().int().min(5, "The duration must be at least 5 minutes.").max(1440, "A task can't be longer than a day."),
   reminderMinutes: z.number().int().min(0).max(10080).nullable(),
   subtasks: z.array(z.object({ title: z.string().trim().min(1).max(200), done: z.boolean().default(false) })).max(50),
+  /** Puts the task in the current sprint, or takes a hand-added one out. */
+  inSprint: z.boolean(),
 });
 export const createTaskSchema = fields.partial().required({ title: true, date: true }).extend({
   recurrence: z.object({
@@ -108,7 +111,8 @@ export const viewTask = async (user: User, id: string) => (await withSubtasks([a
 
 export async function createTask(user: User, input: z.infer<typeof createTaskSchema>) {
   const db = await getDb();
-  const { recurrence, subtasks: subs = [], ...rest } = input;
+  const { recurrence, subtasks: subs = [], inSprint, ...rest } = input;
+  if (recurrence && inSprint) throw new HttpError(400, NO_REPEATS);
   const base = {
     title: rest.title, description: rest.description ?? "", notes: rest.notes ?? "", category: rest.category ?? "misc",
     priority: rest.priority ?? "medium", startTime: rest.startTime ?? null, durationMinutes: rest.durationMinutes ?? 30,
@@ -126,7 +130,8 @@ export async function createTask(user: User, input: z.infer<typeof createTaskSch
       if (!first) throw notFound("A date matching that repeat pattern was");
       return first;
     }
-    const [t] = await tx.insert(tasks).values({ ...base, date: input.date, userId: user.id }).returning();
+    let [t] = await tx.insert(tasks).values({ ...base, date: input.date, userId: user.id }).returning();
+    if (inSprint) t = await joinSprint(tx as unknown as DB, t);
     if (subs.length) await tx.insert(subtasks).values(subs.map((s, position) => ({ ...s, taskId: t.id, position })));
     await syncReminders(tx as unknown as DB, user, [t]);
     return t;
@@ -136,10 +141,33 @@ export async function createTask(user: User, input: z.infer<typeof createTaskSch
 const touchSprint = (db: DB, sprintId: string | null) =>
   sprintId ? db.update(sprints).set({ revision: sql`${sprints.revision} + 1` }).where(eq(sprints.id, sprintId)) : null;
 
+const NO_REPEATS = "Repeating tasks can't be part of a sprint. Turn off the repeat first.";
+/** Adds a task to the current sprint on the day it already has. Replanning leaves it there. */
+async function joinSprint(tx: DB, t: Task) {
+  if (t.seriesId) throw new HttpError(400, NO_REPEATS);
+  const [s] = await tx.select().from(sprints).where(and(eq(sprints.userId, t.userId), eq(sprints.status, "active"))).orderBy(desc(sprints.createdAt)).limit(1).for("update");
+  if (!s) throw new HttpError(409, "You have no sprint right now. Start one first.");
+  const end = addDays(s.startDate, s.days - 1);
+  if (t.date < s.startDate || t.date > end) throw new HttpError(400, `Your sprint runs from ${formatDate(s.startDate)} to ${formatDate(end)}. Choose a date in between.`);
+  const key = manualKey(t.id);
+  const [last] = await tx.select({ position: sprintItems.position }).from(sprintItems).where(eq(sprintItems.sprintId, s.id)).orderBy(desc(sprintItems.position)).limit(1);
+  await tx.insert(sprintItems).values({ sprintId: s.id, key, kind: "single", position: (last?.position ?? -1) + 1, ...itemFields(t) });
+  await touchSprint(tx, s.id);
+  const [joined] = await tx.update(tasks).set({ sprintId: s.id, sprintItemKey: key, units: 1, locked: true }).where(eq(tasks.id, t.id)).returning();
+  return joined;
+}
+async function leaveSprint(tx: DB, t: Task) {
+  await tx.delete(sprintItems).where(and(eq(sprintItems.sprintId, t.sprintId!), eq(sprintItems.key, t.sprintItemKey!)));
+  await touchSprint(tx, t.sprintId);
+  const [left] = await tx.update(tasks).set({ sprintId: null, sprintItemKey: null, block: null, units: null, locked: false }).where(eq(tasks.id, t.id)).returning();
+  return left;
+}
+const itemFields = (t: Task) => ({ title: t.title, longTitle: t.title, category: t.category, priority: t.priority, minutesPerUnit: t.durationMinutes });
+
 export async function updateTask(user: User, id: string, input: z.infer<typeof updateTaskSchema>) {
   const db = await getDb();
   const task = await getTask(user, id);
-  const { scope, subtasks: subs, ...patch } = input;
+  const { scope, subtasks: subs, inSprint, ...patch } = input;
   const all = scope === "following" && !!task.seriesId;
   return db.transaction(async (raw) => {
     const tx = raw as unknown as DB;
@@ -163,7 +191,12 @@ export async function updateTask(user: User, id: string, input: z.infer<typeof u
     }
     await syncReminders(tx, user, updated);
     await touchSprint(tx, task.sprintId);
-    return updated.find((t) => t.id === id) ?? task;
+    const now = updated.find((t) => t.id === id) ?? task;
+    if (inSprint && !now.sprintId) return joinSprint(tx, now);
+    if (!isManual(now.sprintItemKey)) return now;
+    if (inSprint === false) return leaveSprint(tx, now);
+    await tx.update(sprintItems).set(itemFields(now)).where(and(eq(sprintItems.sprintId, now.sprintId!), eq(sprintItems.key, now.sprintItemKey!)));
+    return now;
   });
 }
 
