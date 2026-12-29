@@ -66,7 +66,7 @@ export default function GroupPage() {
                 </li>);
             })}</ul></section>
           <section aria-labelledby="share"><h2 id="share" className="mb-1">Share your own work</h2>
-            <p className="mb-1 text-sm text-muted">Let this group see what you planned and what you missed. They can only look, and your notes stay private.</p>
+            <p className="mb-1 text-sm text-muted">Let this group see what you planned and what you missed. They can look and nudge you, but not change anything. Your notes stay private.</p>
             <SwitchRow label="Show my daily tasks" hint="Today and the last 6 days" checked={g.me.shareTasks} onCheckedChange={(v) => void act(() => request(`${url}/members/${me.id}`, "PATCH", { shareTasks: v }), v ? "Your group can now see your daily tasks" : "Your daily tasks are hidden")} />
             <SwitchRow label="Show my sprint" hint="Your current sprint and its progress" checked={g.me.shareSprint} onCheckedChange={(v) => void act(() => request(`${url}/members/${me.id}`, "PATCH", { shareSprint: v }), v ? "Your group can now see your sprint" : "Your sprint is hidden")} /></section>
           <section aria-labelledby="notif"><h2 id="notif" className="mb-1">Your notifications</h2>

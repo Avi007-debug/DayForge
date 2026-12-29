@@ -1,8 +1,10 @@
 "use client";
+import { BellRing } from "lucide-react";
+import { useState } from "react";
 import type { SharedWork } from "@/app/api/groups/[id]/members/[userId]/route";
 import { HeatStrip } from "@/components/sprint/heat-strip";
-import { Bar, ErrorNote, Loading, Modal } from "@/components/ui";
-import { useApi } from "@/lib/client";
+import { Bar, Button, ErrorNote, Loading, Modal } from "@/components/ui";
+import { act, request, useApi } from "@/lib/client";
 import { addDays, formatDate, formatDuration, formatTime } from "@/lib/dates";
 import { categoryOf } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -10,11 +12,14 @@ import { cn } from "@/lib/utils";
 type Work = SharedWork["tasks"][number];
 const doneOf = (list: Work[]) => `${list.filter((t) => t.done).length} of ${list.length} done`;
 
-/** Another member's own tasks and sprint. There is nothing to press here: it is for looking only. */
+/** Another member's own tasks and sprint. Their work can only be looked at; a nudge just sends a notification. */
 export function SharedWorkDialog({ groupId, member, self, close }: { groupId: string; member: { userId: string; name: string }; self: boolean; close: () => void }) {
   const { data, error, mutate } = useApi<SharedWork>(`/api/groups/${groupId}/members/${member.userId}`, { refreshInterval: 15_000 });
+  const [busy, setBusy] = useState(false);
+  const open = !self && !error && data ? (data.shareTasks ? data.tasks : data.sprint?.tasks ?? []).filter((t) => t.date === data.today && !t.done).length : 0;
+  const nudge = async () => { setBusy(true); await act(() => request(`/api/groups/${groupId}/members/${member.userId}/nudge`, "POST"), `${member.name} has been nudged`); setBusy(false); };
   return (
-    <Modal open wide onOpenChange={close} title={self ? "What your group sees" : `${member.name}'s work`} description="View only">
+    <Modal open wide onOpenChange={close} title={self ? "What your group sees" : `${member.name}'s work`} description="View only" footer={open > 0 && <Button busy={busy} onClick={nudge}>{!busy && <BellRing />} Nudge about {open === 1 ? "1 open task" : `${open} open tasks`}</Button>}>
       {error ? <ErrorNote error={error} retry={() => mutate()} /> : !data ? <Loading rows={4} /> : (
         <div className="space-y-8">
           {data.shareTasks && <Daily tasks={data.tasks} today={data.today} />}
