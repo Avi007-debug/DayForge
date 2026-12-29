@@ -1,9 +1,10 @@
 "use client";
-import { Copy, Crown, LogOut, MoreVertical, Pencil, Plus, RefreshCw, Shield, Trash2, UserMinus } from "lucide-react";
+import { Copy, Crown, Eye, LogOut, MoreVertical, Pencil, Plus, RefreshCw, Shield, Trash2, UserMinus } from "lucide-react";
 import { useParams, useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import type { GroupView } from "@/app/api/groups/[id]/route";
+import { SharedWorkDialog } from "@/components/groups/shared-work";
 import { timeAgo } from "@/components/shell/notification-bell";
 import { Avatar, Bar, Button, Checkbox, Empty, ErrorNote, Field, Input, Loading, Menu, MenuItem, Modal, PageHeader, Select, SwitchRow, Textarea } from "@/components/ui";
 import { act, request, useApi, useMe } from "@/lib/client";
@@ -20,6 +21,7 @@ export default function GroupPage() {
   const me = useMe();
   const router = useRouter();
   const [editing, setEditing] = useState<GTask | "new" | null>(null);
+  const [viewing, setViewing] = useState<GroupView["members"][number] | null>(null);
   const [dialog, setDialog] = useState<"" | "edit" | "delete" | "leave">("");
   if (!g) return error ? <ErrorNote error={error} retry={() => mutate()} /> : <Loading rows={5} />;
   const manager = g.role !== "member";
@@ -55,6 +57,7 @@ export default function GroupPage() {
                 <li key={m.userId} className="flex items-center gap-3"><Avatar name={m.name} />
                   <div className="min-w-0 flex-1"><p className="truncate font-medium">{m.name}{self && " (you)"}{m.role !== "member" && <span className="ml-2 text-sm font-normal text-muted capitalize">{m.role}</span>}</p>
                     <p className="tnum text-[13px] text-muted">{m.sharedDone}/{g.tasks.length} shared{m.personal ? `, ${m.personal.done}/${m.personal.total} own today, ${plural(m.personal.streak, "day")} streak` : ""}</p></div>
+                  {(m.shareTasks || m.shareSprint) && <Button variant="outline" size="sm" aria-label={self ? "View what your group sees" : `View ${m.name}'s ${m.shareTasks ? "tasks" : "sprint"}`} onClick={() => setViewing(m)}><Eye /> View</Button>}
                   {(canRemove || (g.role === "owner" && !self)) && <Menu trigger={<Button variant="ghost" size="icon" aria-label={`Manage ${m.name}`}><MoreVertical /></Button>}>
                     {g.role === "owner" && <MenuItem onSelect={() => void act(() => request(`${url}/members/${m.userId}`, "PATCH", { role: m.role === "admin" ? "member" : "admin" }), "Role changed")}><Shield /> {m.role === "admin" ? "Make member" : "Make admin"}</MenuItem>}
                     {g.role === "owner" && <MenuItem onSelect={() => void act(() => request(`${url}/members/${m.userId}`, "PATCH", { role: "owner" }), `${m.name} is now the owner`)}><Crown /> Make owner</MenuItem>}
@@ -62,6 +65,10 @@ export default function GroupPage() {
                   </Menu>}
                 </li>);
             })}</ul></section>
+          <section aria-labelledby="share"><h2 id="share" className="mb-1">Share your own work</h2>
+            <p className="mb-1 text-sm text-muted">Let this group see what you planned and what you missed. They can only look, and your notes stay private.</p>
+            <SwitchRow label="Show my daily tasks" hint="Today and the last 6 days" checked={g.me.shareTasks} onCheckedChange={(v) => void act(() => request(`${url}/members/${me.id}`, "PATCH", { shareTasks: v }), v ? "Your group can now see your daily tasks" : "Your daily tasks are hidden")} />
+            <SwitchRow label="Show my sprint" hint="Your current sprint and its progress" checked={g.me.shareSprint} onCheckedChange={(v) => void act(() => request(`${url}/members/${me.id}`, "PATCH", { shareSprint: v }), v ? "Your group can now see your sprint" : "Your sprint is hidden")} /></section>
           <section aria-labelledby="notif"><h2 id="notif" className="mb-1">Your notifications</h2>
             <SwitchRow label="Member activity" hint="When someone joins or finishes a task" checked={g.me.notifyCompletions} onCheckedChange={(v) => void act(() => request(`${url}/members/${me.id}`, "PATCH", { notifyCompletions: v }))} />
             <SwitchRow label="Shared reminders" hint="Before group deadlines" checked={g.me.notifyReminders} onCheckedChange={(v) => void act(() => request(`${url}/members/${me.id}`, "PATCH", { notifyReminders: v }))} /></section>
@@ -69,6 +76,7 @@ export default function GroupPage() {
         </aside>
       </div>
       {editing && <TaskDialog url={url} task={editing === "new" ? null : editing} close={() => setEditing(null)} />}
+      {viewing && <SharedWorkDialog key={viewing.userId} groupId={id} member={viewing} self={viewing.userId === me.id} close={() => setViewing(null)} />}
       <Modal open={dialog === "edit"} onOpenChange={() => setDialog("")} title="Edit group" footer={<Button type="submit" form="edit-group">Save</Button>}>
         <form id="edit-group" className="space-y-4" onSubmit={async (e) => { e.preventDefault(); const f = new FormData(e.currentTarget); if (await act(() => request(url, "PATCH", { name: f.get("name"), description: f.get("description") }), "Group saved")) setDialog(""); }}><Field label="Name"><Input name="name" required maxLength={60} defaultValue={g.name} /></Field><Field label="Description"><Input name="description" maxLength={300} defaultValue={g.description} /></Field></form>
       </Modal>
