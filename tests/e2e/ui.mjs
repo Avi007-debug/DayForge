@@ -54,6 +54,12 @@ async function planning({ base, ok, page, shot, button }) {
   await page.getByRole("button", { name: /^Mock interview/ }).waitFor();
   await button("Add to sprint").click(); await page.getByText("Added to your sprint").waitFor(); ok("quick add offers the sprint", await page.evaluate(() => fetch("/api/sprints").then((r) => r.json()).then((d) => d.active.items.some((i) => /^Mock interview/.test(i.title)))));
   await page.getByRole("checkbox", { name: /^Complete/ }).first().click(); await page.getByText("1 day", { exact: true }).waitFor(); await shot("06-today");
+  await page.evaluate(async () => { for (const title of ["Revise graphs", "Old mock test"]) await fetch("/api/tasks", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title, date: new Date(Date.now() + 5.5 * 36e5 - 864e5).toISOString().slice(0, 10) }) }); });
+  await page.reload(); const missed = page.getByRole("dialog", { name: "2 tasks left from earlier" }); await missed.waitFor(); await shot("06b-missed"); await page.keyboard.press("Escape"); await missed.waitFor({ state: "detached" });
+  await page.reload(); await page.getByRole("heading", { name: "Left from earlier days" }).waitFor(); ok("missed work is asked about once a day", await missed.count() === 0);
+  await button("Sort these out").click(); await missed.getByRole("checkbox", { name: /Old mock test/ }).click(); await missed.getByRole("button", { name: "Move to today" }).click(); await missed.waitFor({ state: "detached" });
+  await button("Sort these out").click(); await page.getByRole("button", { name: "Drop" }).click(); await page.getByRole("button", { name: "Delete", exact: true }).click(); await page.getByRole("heading", { name: "Left from earlier days" }).waitFor({ state: "detached" }); await page.getByRole("dialog").waitFor({ state: "detached" });
+  ok("missed work can be moved or dropped", await page.getByRole("button", { name: /^Revise graphs/ }).count() === 1 && await page.getByText("Old mock test").count() === 0);
   ok("quote names the target package", /₹20 LPA/.test(await page.locator("blockquote").innerText()));
 
   await page.goto(`${base}/calendar`); const ev = page.locator(".fc-daygrid-event", { hasText: /CSES|System|VC|Binary/ }).last(); await ev.waitFor(); await shot("07-week");

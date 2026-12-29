@@ -4,6 +4,7 @@ import { getDb, groupCompletions, groupMembers, groups, groupTasks, quotes, remi
 import { formatTime, toMinutes, zoned } from "@/lib/dates";
 import { fireDueAlarms, ringAgain } from "./alarms";
 import { notify } from "./notify";
+import { morningMissed } from "./missed";
 import { makeQuote } from "./quotes";
 
 const LATE = 2 * 60 * 60_000;
@@ -69,7 +70,7 @@ const lock = globalThis as unknown as { __dayforgeTick?: Promise<unknown>; __day
 export async function tick() {
   if (lock.__dayforgeTick) return { skipped: true };
   const run = (async () => {
-    const jobs = { ringing: ringAgain, alarms: fireDueAlarms, tasks: taskReminders, groups: groupReminders, motivation };
+    const jobs = { ringing: ringAgain, alarms: fireDueAlarms, tasks: taskReminders, groups: groupReminders, missed: morningMissed, motivation };
     const out: Record<string, number | string> = {};
     for (const [name, job] of Object.entries(jobs)) {
       try { out[name] = await job(); } catch (e) { console.error(`Scheduler job "${name}" failed`, e); out[name] = "failed"; }

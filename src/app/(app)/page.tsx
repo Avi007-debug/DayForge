@@ -1,10 +1,12 @@
 "use client";
 import { ArrowRight, Plus, RefreshCw } from "lucide-react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import type { Overview } from "@/app/api/overview/route";
 import { HeatStrip } from "@/components/sprint/heat-strip";
 import { useTaskEditor } from "@/components/tasks/editor";
+import { firstAskToday, markAsked, MissedDialog } from "@/components/tasks/missed";
 import { QuickAdd } from "@/components/tasks/quick-add";
 import { TaskRow } from "@/components/tasks/task-row";
 import type { Task } from "@/components/tasks/types";
@@ -18,6 +20,10 @@ export default function Today() {
   const { data, error, mutate } = useApi<Overview>("/api/overview", { refreshInterval: 60_000 });
   const { create } = useTaskEditor();
   const [showDone, setShowDone] = useState(true);
+  const router = useRouter();
+  const linked = useSearchParams().has("missed");
+  // null until the person opens or closes it, so the first visit of the day can decide.
+  const [sorting, setSorting] = useState<boolean | null>(null);
   const hour = Number(zoned(me.timezone).time.slice(0, 2));
   const greeting = `${hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening"}, ${me.name.split(" ")[0]}`;
   if (!data) return <><h1 className="mb-5">{greeting}</h1>{error ? <ErrorNote error={error} retry={() => mutate()} /> : <Loading rows={5} />}</>;
@@ -30,8 +36,12 @@ export default function Today() {
   const open = tasks.filter((t) => !t.completedAt);
   const finished = tasks.filter((t) => t.completedAt);
 
+  const asking = overdue.length > 0 && (sorting ?? (linked || firstAskToday(data.today)));
+  const doneAsking = () => { markAsked(data.today); setSorting(false); if (linked) router.replace("/"); };
+
   return (
     <>
+      {asking && <MissedDialog tasks={overdue} close={doneAsking} />}
       <div className="mb-5"><h1>{greeting}</h1><p className="text-muted md:hidden">{formatDate(data.today, { weekday: "long", day: "numeric", month: "long" })}</p></div>
       <Quote />
 
@@ -63,7 +73,7 @@ export default function Today() {
           {overdue.length > 0 && (
             <section aria-labelledby="overdue-h">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 id="overdue-h">Left from earlier days</h2>
-                <Button size="sm" variant="outline" onClick={() => act(async () => { for (const t of overdue) await request(`/api/tasks/${t.id}`, "PATCH", { date: data.today }); }, "Moved to today")}>Move all to today</Button></div>
+                <Button size="sm" variant="outline" onClick={() => setSorting(true)}>Sort these out</Button></div>
               <ul className="divide-y rounded-xl border bg-surface">{overdue.map((t) => <TaskRow key={t.id} task={t} showDate />)}</ul>
             </section>
           )}

@@ -6,6 +6,7 @@ import { mainLabel, planToText } from "@/server/planner/labels";
 import { lightestDay, manualKey } from "@/server/planner/manual";
 import { defaultBlocks, schedule, type FixedTask } from "@/server/planner/schedule";
 import { size } from "@/server/planner/segments";
+import { spread } from "@/server/planner/spread";
 import type { PlanItem, PlanTask } from "@/server/planner/types";
 
 const today = "2026-12-28"; // a Monday
@@ -216,6 +217,13 @@ describe("updating a sprint", () => {
   it("refuses when no days are left", () => {
     expect(() => plan("add 2 VC", start.items, [], { today: "2027-02-01" })).toThrow(/no days left/);
   });
+});
+
+it("spreads missed tasks over the lightest days, important ones first", () => {
+  const days = ["2026-12-28", "2026-12-29", "2026-12-30"];
+  const load = new Map([["2026-12-28", 60], ["2026-12-29", 0]]);
+  const at = spread([{ id: "low", minutes: 30, priority: "low", days }, { id: "big", minutes: 60, priority: "medium", days }, { id: "top", minutes: 30, priority: "high", days }, { id: "tied", minutes: 30, priority: "low", days: days.slice(0, 1) }], load);
+  expect(Object.fromEntries(at)).toEqual({ top: "2026-12-29", big: "2026-12-30", low: "2026-12-29", tied: "2026-12-28" });
 });
 
 it("keeps spillover separate and out of the new range", () => {

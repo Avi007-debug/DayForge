@@ -108,6 +108,12 @@ export async function api(base, mock, ok) {
   await b.raw(`/api/tasks/${gym[0].id}/subtasks/${gym[0].subtasks[0].id}`, "PATCH", { done: true });
   await b.raw(`/api/tasks/${gym[0].id}/complete`, "POST", { done: true });
   const ov = (await b.raw("/api/overview")).data; ok("completing updates the streak", ov.streak === 1 && ov.tasks[0].subtasks[0].done);
+  // Missed work.
+  const missedIds = []; for (const title of ["Late A", "Late B", "Late C", "Late D"]) missedIds.push((await c.raw("/api/tasks", "POST", { title, date: ist(-864e5).date, durationMinutes: 60 })).data.id);
+  const settle = (action, ids, who = c) => who.raw("/api/tasks/missed", "POST", { action, ids }), late = async () => (await c.raw("/api/overview")).data.overdue.map((t) => t.title);
+  ok("someone else's missed tasks can't be touched", (await settle("drop", missedIds, a)).data.count === 0 && (await late()).length === 4);
+  await settle("today", [missedIds[0]]); await settle("drop", [missedIds[1]]); await settle("spread", missedIds.slice(2)); const week = (await c.raw(`/api/tasks?from=${d}&to=${ist(6 * 864e5).date}`)).data.tasks;
+  ok("missed tasks can be moved to today, dropped or spread out", !(await late()).length && week.find((t) => t.title === "Late A")?.date === d && !week.some((t) => t.title === "Late B") && new Set(week.map((t) => t.date)).size === 3, week.map((t) => [t.title, t.date]));
   ok("bad input is explained", (await b.raw("/api/tasks", "POST", { title: "", date: d })).data.error === "Give the task a title.");
 
   // Groups.

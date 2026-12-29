@@ -138,7 +138,7 @@ export async function createTask(user: User, input: z.infer<typeof createTaskSch
   });
 }
 
-const touchSprint = (db: DB, sprintId: string | null) =>
+export const touchSprint = (db: DB, sprintId: string | null) =>
   sprintId ? db.update(sprints).set({ revision: sql`${sprints.revision} + 1` }).where(eq(sprints.id, sprintId)) : null;
 
 const NO_REPEATS = "Repeating tasks can't be part of a sprint. Turn off the repeat first.";

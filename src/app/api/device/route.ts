@@ -1,7 +1,8 @@
-import { and, asc, eq, gt, inArray, isNull, lte } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, lte, or } from "drizzle-orm";
 import { alarms, getDb, notifications, reminders, tasks } from "@/db";
 import { formatTime } from "@/lib/dates";
 import { api } from "@/server/http";
+import { MISSED_URL } from "@/server/missed";
 
 const DAY = 864e5;
 
@@ -15,7 +16,7 @@ export const GET = api(null, async ({ user }) => {
       ? db.select({ id: tasks.id, title: tasks.title, startTime: tasks.startTime, fireAt: reminders.fireAt }).from(reminders).innerJoin(tasks, eq(tasks.id, reminders.taskId))
         .where(and(eq(reminders.userId, user.id), isNull(reminders.sentAt), isNull(tasks.completedAt), gt(reminders.fireAt, new Date(now)), lte(reminders.fireAt, new Date(now + 8 * DAY)))).orderBy(asc(reminders.fireAt)).limit(100)
       : [],
-    db.select().from(notifications).where(and(eq(notifications.userId, user.id), isNull(notifications.readAt), inArray(notifications.kind, ["group", "quote"]), gt(notifications.createdAt, new Date(now - DAY / 4)))).orderBy(asc(notifications.createdAt)).limit(20),
+    db.select().from(notifications).where(and(eq(notifications.userId, user.id), isNull(notifications.readAt), or(inArray(notifications.kind, ["group", "quote"]), eq(notifications.url, MISSED_URL)), gt(notifications.createdAt, new Date(now - DAY / 4)))).orderBy(asc(notifications.createdAt)).limit(20),
   ]);
   return {
     now, timezone: user.timezone,
