@@ -7,7 +7,7 @@ import { Button, Field, Input } from "./ui";
 
 /** Only same-site paths, so a crafted link can't send people elsewhere after signing in. */
 export const safeNext = (n: string | null) => (n && /^\/(?![/\\])/.test(n) ? n : "/");
-export function AuthForm({ mode }: { mode: "login" | "signup" }) {
+export function AuthForm({ mode, canReset }: { mode: "login" | "signup"; canReset?: boolean }) {
   const params = useSearchParams();
   const next = safeNext(params.get("next"));
   const signup = mode === "signup";
@@ -32,6 +32,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
         {error && <p role="alert" className="font-medium text-danger">{error}</p>}
         <Button type="submit" className="w-full" busy={busy}>{signup ? "Create account" : "Sign in"}</Button>
       </form>
+      {canReset && <p className="mt-4"><Link href="/forgot" className="font-semibold text-strong">Forgot your password?</Link></p>}
       <p className="mt-6 text-muted">{signup ? "Already have an account?" : "New here?"} <Link href={other} className="font-semibold text-strong">{signup ? "Sign in" : "Create an account"}</Link></p>
     </>
   );

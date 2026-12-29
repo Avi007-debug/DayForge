@@ -2,13 +2,13 @@ import { mkdirSync } from "node:fs";
 import { chromium } from "playwright-core";
 const SHOTS = process.env.SHOTS;
 /** Two independent flows, each with its own account, side by side. */
-export async function ui(base, ok) {
+export async function ui(base, ok, mock) {
   const browser = await chromium.launch({ channel: "chrome" });
   // E2E_FLOW=planning runs one flow alone.
   const flows = [[planning, "planning"], [alarmsAndGroups, "alarms and groups"]].filter(([, name]) => !process.env.E2E_FLOW || process.env.E2E_FLOW === name);
-  try { await Promise.all(flows.map(([flow, name]) => run(browser, base, ok, flow, name))); } finally { await browser.close(); }
+  try { await Promise.all(flows.map(([flow, name]) => run(browser, base, ok, flow, name, mock))); } finally { await browser.close(); }
 }
-async function run(browser, base, ok, flow, name) {
+async function run(browser, base, ok, flow, name, mock) {
   const context = await browser.newContext({ viewport: { width: 1360, height: 860 }, timezoneId: "Asia/Kolkata", colorScheme: "light" });
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
@@ -23,11 +23,11 @@ async function run(browser, base, ok, flow, name) {
   if (SHOTS) mkdirSync(SHOTS, { recursive: true });
   const shot = async (n) => { if (SHOTS) { await page.waitForTimeout(300); await page.screenshot({ path: `${SHOTS}/${n}.png` }).catch((e) => console.log(`(no screenshot ${n}: ${String(e).split("\n")[0]})`)); } };
   const button = (n, exact = false) => page.getByRole("button", { name: n, exact }).first();
-  try { await flow({ base, ok, page, shot, button }); ok(`${name}: no console errors`, !problems.length, problems); }
+  try { await flow({ base, ok, page, shot, button, mock }); ok(`${name}: no console errors`, !problems.length, problems); }
   catch (e) { ok(`${name} stopped: ${String(e.stack).split("\n").filter((l) => /Error|waiting|ui\.mjs/.test(l)).slice(0, 5).join(" ")}`, false, { url: page.url(), problems, stuck: [...pending].map(([r, t]) => `${r.method()} ${r.url()} ${Date.now() - t}ms`) }); await shot(`99-${flow.name}`); }
   finally { await context.close(); }
 }
-async function planning({ base, ok, page, shot, button }) {
+async function planning({ base, ok, page, shot, button, mock }) {
   await page.goto(`${base}/`); await page.waitForURL("**/login"); await shot("01-login");
   await page.getByRole("link", { name: "Create an account" }).click();
   await page.getByLabel("Name").fill("Meera Rao"); await page.getByLabel("Email").fill("meera@example.com"); await page.getByLabel("Password").fill("correct-horse");
@@ -90,6 +90,12 @@ async function planning({ base, ok, page, shot, button }) {
     await shot(`16-m-${p || "today"}`);
   }
   await button("Add task").click(); await page.getByRole("dialog").waitFor(); await shot("17-m-add");
+  // Forgotten password, from the sign-in page to being signed in again.
+  await page.request.post(`${base}/api/auth/logout`, { headers: { origin: base } }); await page.goto(`${base}/login`); await page.getByRole("link", { name: "Forgot your password?" }).click(); await page.getByRole("heading", { name: "Forgot your password?" }).waitFor();
+  await page.getByLabel("Email").fill("meera@example.com"); await button("Send the link").click(); await page.getByRole("heading", { name: "Check your email" }).waitFor();
+  const mail = () => mock.mails.find((x) => /To: meera@/.test(x)); for (let i = 0; i < 50 && !mail(); i++) await page.waitForTimeout(100);
+  await page.goto(`${base}/reset#${/\/reset#([\w-]+)/.exec(mail().replace(/=\n/g, ""))[1]}`); await shot("18-reset"); await page.getByLabel("New password").fill("a-new-password"); await button("Save and sign in").click();
+  await page.getByRole("heading", { name: /Meera/ }).waitFor(); ok("a forgotten password can be reset by email", true);
 }
 async function alarmsAndGroups({ base, ok, page, shot, button }) {
   await page.goto(`${base}/login`);

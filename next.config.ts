@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 
 const config: NextConfig = {
   // Keep PGlite's WASM and native modules out of the bundle.
-  serverExternalPackages: ["@electric-sql/pglite", "postgres", "web-push"],
+  serverExternalPackages: ["@electric-sql/pglite", "postgres", "web-push", "nodemailer"],
   outputFileTracingIncludes: { "/**": ["./drizzle/**"] },
   // Stops Next picking a parent folder that happens to have its own lockfile.
   turbopack: { root: import.meta.dirname },

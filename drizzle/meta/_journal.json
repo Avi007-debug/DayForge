@@ -36,6 +36,13 @@
       "when": 1798566864380,
       "tag": "0004_weekly_leaderboard",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798567046687,
+      "tag": "0005_password_resets",
+      "breakpoints": true
     }
   ]
 }

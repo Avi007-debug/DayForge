@@ -131,6 +131,17 @@ export async function api(base, mock, ok) {
   ok("the weekly review adds up", review.from <= d && review.to >= d && review.finished.count === 4 && sumOf(review.categories, "minutes") === review.finished.minutes && review.finished.minutes === 40 + 50 + 240 + 45 && sumOf(review.days, "minutes") === review.planned.minutes && review.pace[0].title === "CSES" && review.pace[0].actual === 375, review);
   ok("bad input is explained", (await b.raw("/api/tasks", "POST", { title: "", date: d })).data.error === "Give the task a title.");
 
+  // Forgotten password.
+  const forgot = (email) => fetch(`${base}/api/auth/forgot`, { method: "POST", body: JSON.stringify({ email }) }), reset = (token, password) => fetch(`${base}/api/auth/reset`, { method: "POST", body: JSON.stringify({ token, password }) });
+  const lost = await client(base, "lost"), letters = () => mock.mails.filter((x) => /To: lost@/.test(x)).map((x) => /\/reset#([\w-]+)/.exec(x.replace(/=\n/g, ""))[1]);
+  const [there, notThere] = [await forgot("Lost@example.com"), await forgot("nobody@example.com")]; await forgot("lost@example.com"); for (let i = 0; i < 50 && letters().length < 2; i++) await sleep(100);
+  const [t1, t2] = letters();
+  ok("reset emails go only to real accounts, without saying so", there.status === 200 && await there.text() === await notThere.text() && letters().length === 2 && !mock.mails.some((x) => /To: nobody@/.test(x)), mock.mails);
+  ok("a weak password or a made-up link is refused", (await reset(t1, "short")).status === 400 && (await reset("x".repeat(43), "brand-new-pass")).status === 400 && (await lost.raw("/api/me")).status === 200);
+  const saved = await reset(t1, "brand-new-pass");
+  ok("a reset signs out old devices and signs you in", saved.status === 200 && /df_session=/.test(saved.headers.get("set-cookie")) && (await lost.raw("/api/me")).status === 401 && (await lost.raw("/api/auth/login", "POST", { email: lost.email, password: "correct-horse" })).status === 401 && (await lost.raw("/api/auth/login", "POST", { email: lost.email, password: "brand-new-pass" })).status === 200);
+  ok("reset links work once, and older ones stop", (await reset(t1, "another-pass-1")).status === 400 && (await reset(t2, "another-pass-1")).status === 400);
+
   // Groups.
   const g = (await a.raw("/api/groups", "POST", { name: "DSA Grind", description: "" })).data.id;
   ok("outsiders can't open a group", (await c.raw(`/api/groups/${g}`)).status === 404);

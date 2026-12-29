@@ -45,6 +45,13 @@ export const sessions = pgTable("sessions", {
   expiresAt: ts("expires_at").notNull(),
 }, (t) => [index().on(t.userId)]).enableRLS();
 
+/** Links from "Forgot password?" emails. Only the hash is stored, and each works once. */
+export const passwordResets = pgTable("password_resets", {
+  id: text("id").primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  expiresAt: ts("expires_at").notNull(),
+}, (t) => [index().on(t.userId)]).enableRLS();
+
 export const rateLimits = pgTable("rate_limits", {
   key: text("key").primaryKey(),
   count: integer("count").notNull(),

@@ -45,6 +45,7 @@ Supabase is used as the Postgres database. Sign-in is handled by the app, so it 
 
 ### Optional services
 
+- **Forgot-password emails:** set `SMTP_USER` and `SMTP_PASS`. With Gmail, use your address and an [app password](https://myaccount.google.com/apppasswords). Until both are set, the sign-in page has no "Forgot your password?" link.
 - **Phone-call alarms:** set the three `TWILIO_*` values. Each user must agree and verify their number first.
 
 ## What alarms can and can't do

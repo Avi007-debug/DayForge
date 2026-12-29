@@ -2,6 +2,7 @@
 // Starts the app with a throwaway database plus stand-ins for the AI and phone services, then runs both suites together.
 import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
+import { createServer as createSocketServer } from "node:net";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -15,7 +16,7 @@ if (process.argv.includes("--build")) {
 }
 const PORT = Number(process.env.E2E_PORT || 3177), MOCK = PORT + 1;
 const dir = mkdtempSync(path.join(tmpdir(), "dayforge-e2e-"));
-export const mock = { gemini: "limit", groqReply: null, calls: [], twilio: [] };
+export const mock = { gemini: "limit", groqReply: null, calls: [], twilio: [], mails: [] };
 const server = createServer(async (req, res) => {
   let body = ""; for await (const c of req) body += c;
   const send = (code, data) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(data)); };
@@ -32,9 +33,27 @@ const server = createServer(async (req, res) => {
   send(404, {});
 }).listen(MOCK);
 
+// Just enough SMTP to receive a message.
+const smtp = createSocketServer((s) => {
+  let data = null, buffer = "";
+  s.on("error", () => {}); s.write("220 mock\r\n");
+  s.on("data", (d) => {
+    buffer += d;
+    for (let i; (i = buffer.indexOf("\r\n")) >= 0; ) {
+      const line = buffer.slice(0, i); buffer = buffer.slice(i + 2);
+      if (data !== null) { if (line === ".") { mock.mails.push(data); data = null; s.write("250 ok\r\n"); } else data += `${line}\n`; }
+      else if (/^EHLO/i.test(line)) s.write("250-mock\r\n250 AUTH PLAIN\r\n");
+      else if (/^AUTH/i.test(line)) s.write("235 ok\r\n");
+      else if (/^DATA/i.test(line)) { data = ""; s.write("354 go\r\n"); }
+      else if (/^QUIT/i.test(line)) s.end("221 bye\r\n");
+      else s.write("250 ok\r\n");
+    }
+  });
+}).listen(PORT + 2, "127.0.0.1");
+
 const m = `http://127.0.0.1:${MOCK}`, base = `http://localhost:${PORT}`;
 const app = spawn(process.execPath, [NEXT, "start", "-p", String(PORT)], {
-  env: { ...process.env, NEXT_DIST_DIR: ".next-e2e", DATABASE_URL: process.env.E2E_DATABASE_URL || "", PGLITE_DIR: path.join(dir, "pg"), APP_URL: base, CRON_SECRET: "e2e-secret", OLLAMA_URL: `${m}/ollama`, GEMINI_BASE_URL: `${m}/gemini`, GROQ_BASE_URL: `${m}/groq`, TWILIO_BASE_URL: m, TWILIO_ACCOUNT_SID: "AC1", TWILIO_AUTH_TOKEN: "t", TWILIO_FROM_NUMBER: "+15550001111" },
+  env: { ...process.env, NEXT_DIST_DIR: ".next-e2e", DATABASE_URL: process.env.E2E_DATABASE_URL || "", PGLITE_DIR: path.join(dir, "pg"), APP_URL: base, CRON_SECRET: "e2e-secret", OLLAMA_URL: `${m}/ollama`, GEMINI_BASE_URL: `${m}/gemini`, GROQ_BASE_URL: `${m}/groq`, TWILIO_BASE_URL: m, TWILIO_ACCOUNT_SID: "AC1", TWILIO_AUTH_TOKEN: "t", TWILIO_FROM_NUMBER: "+15550001111", SMTP_HOST: "127.0.0.1", SMTP_PORT: String(PORT + 2), SMTP_USER: "app@example.com", SMTP_PASS: "x" },
 });
 let log = ""; app.stdout.on("data", (d) => (log += d)); app.stderr.on("data", (d) => (log += d));
 let failed = 0;
@@ -42,9 +61,9 @@ const check = (suite) => (name, ok, detail) => { if (!ok) failed++; console.log(
 try {
   for (let i = 0; i < 100; i++) { if (await fetch(`${base}/login`).then((r) => r.ok, () => false)) break; await new Promise((r) => setTimeout(r, 150)); }
   const only = process.argv.slice(2).find((a) => !a.startsWith("--"));
-  const results = await Promise.allSettled([only !== "ui" && api(base, mock, check("api")), only !== "api" && ui(base, check("ui"))]);
+  const results = await Promise.allSettled([only !== "ui" && api(base, mock, check("api")), only !== "api" && ui(base, check("ui"), mock)]);
   for (const r of results) if (r.status === "rejected") { failed++; console.error("FAIL suite crashed:", r.reason); }
-} finally { app.kill(); server.close(); await new Promise((r) => setTimeout(r, 300)); rmSync(dir, { recursive: true, force: true }); }
+} finally { app.kill(); server.close(); smtp.close(); await new Promise((r) => setTimeout(r, 300)); rmSync(dir, { recursive: true, force: true }); }
 const errors = log.split("\n").filter((l) => /error|⨯/i.test(l) && !/Push failed/.test(l));
 if (errors.length) { failed++; console.log("Server errors:\n" + errors.slice(0, 15).join("\n")); }
 console.log(failed ? `${failed} failed` : "All end-to-end checks passed");
