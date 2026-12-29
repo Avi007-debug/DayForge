@@ -62,7 +62,7 @@ No website can ring like the phone's own clock while closed. The Android app bel
 `android/` is a small Kotlin app with no added libraries. It shows the live site, and rings alarms and task reminders through Android itself, so they work with the app closed, the phone locked, no connection, or after a restart.
 
 - **Build:** open `android/` in Android Studio, or run `./gradlew assembleRelease` there with `JAVA_HOME` set to a JDK 17 or 21. The APK is written to `app/build/outputs/apk/release/`.
-- **Install:** `adb install -r app-release.apk`, or copy the APK to the phone and open it.
+- **Install:** download the APK from [Releases](https://github.com/Avi007-debug/DayForge/releases/latest) and open it on the phone, or run `adb install -r app-release.apk`.
 - **Another site:** change `dayforge.url` in `android/gradle.properties`.
 - **Signing:** release builds use `android/keystore.properties` (`storeFile` and `password`) and a key named `dayforge`. Both files are ignored by Git. Back them up: without them, an update can't be installed over the old app. Without `keystore.properties`, the release APK is unsigned; use `assembleDebug` instead.
 
