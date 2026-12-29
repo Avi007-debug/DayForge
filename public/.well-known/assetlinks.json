@@ -1,0 +1,6 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": { "namespace": "android_app", "package_name": "com.dayforge.app", "sha256_cert_fingerprints": ["4C:C1:0B:44:3D:D3:C9:41:B9:8D:7E:49:C1:B6:1E:5B:8C:5A:60:F6:2D:EF:92:BD:01:D8:4E:22:FD:1A:F5:10"] }
+  }
+]
