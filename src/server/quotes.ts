@@ -1,9 +1,10 @@
 import "server-only";
-import { and, asc, desc, eq, isNull, lte } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, lte, ne, sql } from "drizzle-orm";
 import { getDb, quotes, tasks } from "@/db";
 import type { QuoteTone } from "@/lib/types";
 import { generate } from "./ai";
 import type { User } from "./auth";
+import { alike, ANGLES, nextReady, TONES } from "./quote-list";
 import { activeSprint, sprintView } from "./sprints";
 import { localToday } from "./tasks";
 
@@ -59,18 +60,14 @@ export const TEMPLATES: Record<QuoteTone, Template[]> = {
   ]),
 };
 
-/** Picks a fitting template that hasn't been used recently. */
-export function fromTemplate(c: QuoteContext, tone: QuoteTone, recent: string[]) {
-  const fits = [...TEMPLATES[tone], ...SHARED].filter((t) => !t.needs || t.needs(c));
-  const fresh = fits.filter((t) => !recent.slice(0, Math.max(0, fits.length - 1)).includes(`template:${t.id}`));
-  const pool = fresh.length ? fresh : fits;
-  const pick = pool[Math.floor(Math.random() * pool.length)];
+/** Mostly one of the 100 ready messages; about one in four is about today's own work. `history` is newest first. */
+export function withoutAi(c: QuoteContext, tone: QuoteTone, history: string[]) {
+  const recent = history.slice(0, 20);
+  const fits = [...TEMPLATES[tone], ...SHARED].filter((t) => (!t.needs || t.needs(c)) && !recent.includes(`template:${t.id}`));
+  if (!fits.length || Math.random() > 0.25) return nextReady(c.ctc, history);
+  const pick = fits[Math.floor(Math.random() * fits.length)];
   return { text: pick.text(c), source: `template:${pick.id}` };
 }
-
-const TONES: Record<QuoteTone, string> = {
-  steady: "calm and matter-of-fact", direct: "blunt but respectful", warm: "kind and encouraging", playful: "light, with dry humour",
-};
 
 async function context(user: User): Promise<QuoteContext> {
   const db = await getDb();
@@ -91,21 +88,24 @@ async function context(user: User): Promise<QuoteContext> {
 export async function makeQuote(user: User) {
   const db = await getDb();
   const c = await context(user);
-  const recent = await db.select().from(quotes).where(eq(quotes.userId, user.id)).orderBy(desc(quotes.createdAt)).limit(12);
+  // Enough to know which ready messages have been used, even when AI wrote many in between.
+  const history = await db.select({ text: quotes.text, source: quotes.source }).from(quotes).where(and(eq(quotes.userId, user.id), ne(quotes.source, "pending"))).orderBy(desc(quotes.createdAt)).limit(600);
+  const recent = history.slice(0, 20);
   const { value, source } = await generate(user.id, {
     temperature: 0.9,
     system: `Write one motivational message for a student or developer. One or two sentences, at most 160 characters, ${TONES[user.quotePrefs.tone]}. It must contain the exact text "${c.ctc}". Be specific to their work. No clichés, hashtags, emoji, quotation marks or threats. Reply with the message only.`,
     prompt: [
+      `Theme: ${ANGLES[Math.floor(Math.random() * ANGLES.length)]}`,
       c.goal && `Career goal: ${c.goal}`, c.task && `Next task: ${c.task}`, `Tasks today: ${c.done} done, ${c.left} left`,
       c.sprint && `Sprint: ${c.progress}% done, ${c.daysLeft} days left`,
-      recent.length && `Don't repeat or paraphrase these:\n${recent.map((r) => `- ${r.text}`).join("\n")}`,
+      recent.length && `Don't repeat or paraphrase these, and don't open the same way:\n${recent.map((r) => `- ${r.text}`).join("\n")}`,
     ].filter(Boolean).join("\n"),
   }, (text) => {
     const t = text.replace(/<think>[\s\S]*?<\/think>/g, "").trim().replace(/^["“]|["”]$/g, "");
-    if (!t.includes(c.ctc) || t.length > 240 || recent.some((r) => r.text === t)) throw new Error("mismatch");
+    if (!t.includes(c.ctc) || t.length > 240 || history.some((r) => r.text === t) || recent.some((r) => alike(r.text.replaceAll(c.ctc, ""), t.replaceAll(c.ctc, "")))) throw new Error("mismatch");
     return t;
   });
-  return value ? { text: value, source } : fromTemplate(c, user.quotePrefs.tone, recent.map((r) => r.source));
+  return value ? { text: value, source } : withoutAi(c, user.quotePrefs.tone, history.map((r) => r.source));
 }
 
 /** Today's message for the home page; made once a day unless refreshed. */
@@ -118,6 +118,8 @@ export async function homeQuote(user: User, refresh: boolean) {
     if (q?.text.includes(user.targetCtc)) return { text: q.text };
   }
   const made = await makeQuote(user);
+  // The message it replaces stays in the history, so that it doesn't come straight back.
+  await db.update(quotes).set({ slot: sql`'home-' || ${quotes.id}` }).where(at);
   await db.insert(quotes).values({ userId: user.id, localDate: localToday(user), slot: "home", ...made })
     .onConflictDoUpdate({ target: [quotes.userId, quotes.localDate, quotes.slot], set: { ...made, createdAt: new Date() } });
   return { text: made.text };
