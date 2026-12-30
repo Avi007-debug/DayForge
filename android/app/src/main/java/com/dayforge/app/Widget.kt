@@ -38,7 +38,7 @@ class Widget : AppWidgetProvider() {
 
         private fun draw(c: Context, manager: AppWidgetManager, ids: IntArray) {
             val list = tasks(c)
-            val day = LocalDate.parse(today(c)).format(DateTimeFormatter.ofPattern("EEE, d MMM", Locale.ENGLISH))
+            val day = LocalDate.parse(today(c)).format(DateTimeFormatter.ofPattern("EEE, dd/MM/yy", Locale.ENGLISH))
             for (id in ids) {
                 val v = RemoteViews(c.packageName, R.layout.widget)
                 v.setTextViewText(R.id.day, day)
