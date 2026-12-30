@@ -91,12 +91,16 @@ export async function makeQuote(user: User) {
   // Enough to know which ready messages have been used, even when AI wrote many in between.
   const history = await db.select({ text: quotes.text, source: quotes.source }).from(quotes).where(and(eq(quotes.userId, user.id), ne(quotes.source, "pending"))).orderBy(desc(quotes.createdAt)).limit(600);
   const recent = history.slice(0, 20);
+  const ready = () => withoutAi(c, user.quotePrefs.tone, history.map((r) => r.source));
+  // Every other message is a ready one, because AI messages in a row start to sound alike.
+  if (history[0] && !/^(ready|template)/.test(history[0].source)) return ready();
   const { value, source } = await generate(user.id, {
     temperature: 0.9,
-    system: `Write one motivational message for a student or developer. One or two sentences, at most 160 characters, ${TONES[user.quotePrefs.tone]}. It must contain the exact text "${c.ctc}". Be specific to their work. No clichés, hashtags, emoji, quotation marks or threats. Reply with the message only.`,
+    system: `Write one motivational message for a student or developer. One or two sentences, at most 160 characters, ${TONES[user.quotePrefs.tone]}. It must contain the exact text "${c.ctc}". Only mention work, topics or projects that are listed below; never make any up. If none are listed, write about how to study or work. Vary where the package appears, and don't end with "a role", "an offer" or "a position". No clichés, hashtags, emoji, quotation marks or threats. Reply with the message only.`,
     prompt: [
       `Theme: ${ANGLES[Math.floor(Math.random() * ANGLES.length)]}`,
-      c.goal && `Career goal: ${c.goal}`, c.task && `Next task: ${c.task}`, `Tasks today: ${c.done} done, ${c.left} left`,
+      `Match the style of these, not their content:\n${[1, 2, 3].map(() => `- ${nextReady(c.ctc, []).text}`).join("\n")}`,
+      c.goal && `Career goal: ${c.goal}`, c.task ? `Next task: ${c.task}` : "No tasks are listed.", `Tasks today: ${c.done} done, ${c.left} left`,
       c.sprint && `Sprint: ${c.progress}% done, ${c.daysLeft} days left`,
       recent.length && `Don't repeat or paraphrase these, and don't open the same way:\n${recent.map((r) => `- ${r.text}`).join("\n")}`,
     ].filter(Boolean).join("\n"),
@@ -105,7 +109,7 @@ export async function makeQuote(user: User) {
     if (!t.includes(c.ctc) || t.length > 240 || history.some((r) => r.text === t) || recent.some((r) => alike(r.text.replaceAll(c.ctc, ""), t.replaceAll(c.ctc, "")))) throw new Error("mismatch");
     return t;
   });
-  return value ? { text: value, source } : withoutAi(c, user.quotePrefs.tone, history.map((r) => r.source));
+  return value ? { text: value, source } : ready();
 }
 
 /** Today's message for the home page; made once a day unless refreshed. */
