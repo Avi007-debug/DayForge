@@ -3,6 +3,7 @@ import { AlarmClock, Bell, CheckCircle2, Flame, Users } from "lucide-react";
 import Link from "next/link";
 import { mutate } from "swr";
 import { act, request, useApi } from "@/lib/client";
+import { formatDay, zoned } from "@/lib/dates";
 import { Button, Popover } from "../ui";
 
 interface Item { id: string; kind: "task" | "quote" | "group" | "alarm"; title: string; body: string; url: string; readAt: string | null; createdAt: string }
@@ -12,7 +13,7 @@ export function timeAgo(iso: string) {
   if (m < 1) return "Now";
   if (m < 60) return `${m} min ago`;
   if (m < 1440) return `${Math.round(m / 60)} h ago`;
-  return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+  return formatDay(zoned(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date(iso)).date);
 }
 
 export function NotificationBell() {

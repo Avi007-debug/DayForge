@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import type { GroupView } from "@/app/api/groups/[id]/route";
 import { SharedWorkDialog } from "@/components/groups/shared-work";
 import { timeAgo } from "@/components/shell/notification-bell";
+import { DateInput } from "@/components/ui/date-input";
 import { Avatar, Bar, Button, Checkbox, Empty, ErrorNote, Field, Input, Loading, Menu, MenuItem, Modal, PageHeader, Select, SwitchRow, Textarea } from "@/components/ui";
 import { act, request, useApi, useMe } from "@/lib/client";
 import { addDays, formatDate, formatDuration, formatTime, toInstant, zoned } from "@/lib/dates";
@@ -128,7 +129,7 @@ function TaskDialog({ url, task, close }: { url: string; task: GTask | null; clo
     <Modal open onOpenChange={close} title={task ? "Edit shared task" : "New shared task"} footer={<Button type="submit" form="shared" busy={busy}>{task ? "Save" : "Add for everyone"}</Button>}>
       <form id="shared" onSubmit={save} className="space-y-4">
         <Field label="Title"><Input name="title" required maxLength={200} defaultValue={task?.title} placeholder="Complete 10 Binary Search questions" /></Field>
-        <div className="grid grid-cols-2 gap-3"><Field label="Due date"><Input type="date" name="date" required defaultValue={due.date} /></Field><Field label="Due time"><Input type="time" name="time" required defaultValue={due.time} /></Field>
+        <div className="grid grid-cols-2 gap-3"><Field label="Due date"><DateInput name="date" required defaultValue={due.date} /></Field><Field label="Due time"><Input type="time" name="time" required defaultValue={due.time} /></Field>
           <Field label="Reminder"><Select name="remind" defaultValue={before}><option value="">No reminder</option><option value="0">At the deadline</option><option value="30">30 min before</option><option value="60">1 hour before</option><option value="180">3 hours before</option><option value="1440">1 day before</option></Select></Field>
           <Field label="Category"><Select name="category" defaultValue={task?.category ?? "dsa"}>{Object.entries(CATEGORIES).map(([k, c]) => <option key={k} value={k}>{c.label}</option>)}</Select></Field></div>
         <Field label="Description"><Textarea name="description" maxLength={2000} defaultValue={task?.description} /></Field>

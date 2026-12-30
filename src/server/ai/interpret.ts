@@ -63,7 +63,7 @@ export async function interpret(userId: string, prompt: string, today: string, e
   const week = Array.from({ length: 7 }, (_, i) => addDays(today, i)).map((d) => `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][weekday(d)]} ${d}`).join(", ");
   const { value, source, attempts } = await generate(
     userId,
-    { system: SYSTEM, prompt: `Today and the days after: ${week}\n${context}\n\nNote:\n"""\n${prompt}\n"""`, schema: z.toJSONSchema(interpretationSchema, { unrepresentable: "any" }) },
+    { system: SYSTEM, prompt: `Today and the days after: ${week}\nDates in the note are day first: 05/01/27 is 5 January 2027.\n${context}\n\nNote:\n"""\n${prompt}\n"""`, schema: z.toJSONSchema(interpretationSchema, { unrepresentable: "any" }) },
     (text) => {
       const parsed = parseJson(interpretationSchema)(text);
       if (!parsed.ops.length || !matchesPrompt(parsed, prompt)) throw new Error("mismatch");

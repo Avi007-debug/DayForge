@@ -45,7 +45,20 @@ export const isTimezone = (tz: string) => {
   try { new Intl.DateTimeFormat("en", { timeZone: tz }); return true; } catch { return false; }
 };
 
-export const formatDate = (iso: string, opts: Intl.DateTimeFormatOptions = { weekday: "short", day: "numeric", month: "short" }) =>
+/** dd/mm/yy. */
+export const formatDay = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(2, 4)}`;
+/** dd/mm/yy with the weekday, such as "Wed, 30/12/26". */
+export const formatDate = (iso: string, weekday: "short" | "long" = "short") => `${datePart(iso, { weekday })}, ${formatDay(iso)}`;
+/** Reads what formatDay writes, and close variants such as 5-1-2027 or 050127. Null if it isn't a real date. */
+export function parseDay(text: string) {
+  const m = /^\s*(\d{1,2})\s*[/.\-\s]\s*(\d{1,2})\s*[/.\-\s]\s*(\d{4}|\d{2})\s*$/.exec(text) ?? /^\s*(\d{2})(\d{2})(\d{4}|\d{2})\s*$/.exec(text);
+  if (!m) return null;
+  const iso = `${m[3].length === 2 ? `20${m[3]}` : m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  const d = new Date(`${iso}T00:00:00Z`);
+  return !Number.isNaN(+d) && d.toISOString().startsWith(iso) ? iso : null;
+}
+/** One part of a date in words, such as a weekday or "December 2026". */
+export const datePart = (iso: string, opts: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat("en-IN", { ...opts, timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
 export const formatTime = (t: string) => {
   const h = Number(t.slice(0, 2));

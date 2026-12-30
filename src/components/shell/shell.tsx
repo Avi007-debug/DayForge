@@ -94,7 +94,7 @@ function Frame({ me, children }: { me: Me; children: ReactNode }) {
       <header className="sticky top-0 z-30 border-b bg-bg/95 pt-[env(safe-area-inset-top)] backdrop-blur-sm">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-1 px-4 md:px-8">
           <Link href="/" className="md:hidden" aria-label="DayForge, today"><Logo className="h-8" /></Link>
-          <p className="hidden font-medium md:block">{formatDate(zoned(me.timezone).date, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p>
+          <p className="hidden font-medium md:block">{formatDate(zoned(me.timezone).date, "long")}</p>
           <div className="flex-1" />
           <NotificationBell />
           <Button variant="ghost" size="icon" onClick={toggleTheme} aria-label="Switch between light and dark theme"><Moon className="dark:hidden" /><Sun className="hidden dark:block" /></Button>

@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq, inArray, isNotNull, isNull, lte } from "drizzle-orm";
 import { getDb, groupCompletions, groupMembers, groups, groupTasks, quotes, reminders, tasks, users } from "@/db";
-import { formatTime, toMinutes, zoned } from "@/lib/dates";
+import { formatDate, formatTime, toMinutes, zoned } from "@/lib/dates";
 import { fireDueAlarms, ringAgain } from "./alarms";
 import { notify } from "./notify";
 import { morningMissed } from "./missed";
@@ -57,7 +57,7 @@ async function groupReminders() {
     for (const m of members) {
       if (!m.on || done.has(m.userId)) continue;
       const at = zoned(m.tz, t.dueAt);
-      const when = at.date === zoned(m.tz).date ? formatTime(at.time) : `${at.date} ${formatTime(at.time)}`;
+      const when = at.date === zoned(m.tz).date ? formatTime(at.time) : `${formatDate(at.date)}, ${formatTime(at.time)}`;
       await notify(m.userId, { kind: "group", title: `${group.name}: ${t.title}`, body: `Due ${when}. ${done.size} of ${members.length} done.`, url: `/groups/${t.groupId}`, tag: `group-${t.id}` });
     }
   }

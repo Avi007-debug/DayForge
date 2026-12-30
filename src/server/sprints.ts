@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, desc, eq, inArray, isNull, lt } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, sprintDrafts, sprintItems, sprints, subtasks, tasks, type DB } from "@/db";
-import { addDays, formatDate } from "@/lib/dates";
+import { addDays, formatDay } from "@/lib/dates";
 import { PROVIDER_LABEL } from "@/lib/types";
 import { interpret, type Interpreted } from "./ai/interpret";
 import type { User } from "./auth";
@@ -149,7 +149,7 @@ export async function preview(user: User, input: PreviewInput, sprintId?: string
   const result = schedule({ items, startDate, days, blockCount, constraints, today, fixed });
 
   const plan: SprintPlan = {
-    name: input.name || current?.name || `Sprint, ${formatDate(startDate, { day: "numeric", month: "short" })} to ${formatDate(addDays(startDate, days - 1), { day: "numeric", month: "short" })}`,
+    name: input.name || current?.name || `Sprint, ${formatDay(startDate)} to ${formatDay(addDays(startDate, days - 1))}`,
     startDate, days, blockCount: result.blockCount, constraints, items, blocks: result.blocks, tasks: result.tasks,
     warnings: [...applied.warnings, ...result.warnings], changes: current ? applied.changes : [], notes, source: interpreted.source, prompt, spillFrom,
   };

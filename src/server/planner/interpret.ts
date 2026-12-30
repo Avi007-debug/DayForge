@@ -10,7 +10,7 @@ const RANGE = /(?:#|\bq)?(\d+)\s*(?:-|–|—|\bto\b|\btill\b)\s*(?:#|q)?(\d+)/g
 /** Finds a calendar date in text, read against the user's own "today". */
 export function findDate(text: string, today: string): string | null {
   const [y, m, d] = today.split("-").map(Number);
-  const hit = chrono.parse(text, new Date(y, m - 1, d, 9), { forwardDate: true })[0];
+  const hit = chrono.en.GB.parse(text, new Date(y, m - 1, d, 9), { forwardDate: true })[0];
   if (!hit) return null;
   const g = (k: "year" | "month" | "day") => String(hit.start.get(k)).padStart(2, "0");
   return `${g("year")}-${g("month")}-${g("day")}`;

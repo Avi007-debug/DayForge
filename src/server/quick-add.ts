@@ -25,7 +25,7 @@ export function parseQuickAdd(input: string, now: { date: string; time: string }
   const ref = new Date(y, m - 1, d, Number(now.time.slice(0, 2)), Number(now.time.slice(3)));
   let date = now.date;
   let startTime: string | null = null;
-  const hit = chrono.parse(text, ref, { forwardDate: true })[0];
+  const hit = chrono.en.GB.parse(text, ref, { forwardDate: true })[0];
   if (hit) {
     const p = (v: number | null, n = 2) => String(v).padStart(n, "0");
     date = `${hit.start.get("year")}-${p(hit.start.get("month"))}-${p(hit.start.get("day"))}`;

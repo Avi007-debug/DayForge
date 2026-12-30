@@ -42,7 +42,7 @@ export default function Today() {
   return (
     <>
       {asking && <MissedDialog tasks={overdue} close={doneAsking} />}
-      <div className="mb-5"><h1>{greeting}</h1><p className="text-muted md:hidden">{formatDate(data.today, { weekday: "long", day: "numeric", month: "long" })}</p></div>
+      <div className="mb-5"><h1>{greeting}</h1><p className="text-muted md:hidden">{formatDate(data.today, "long")}</p></div>
       <Quote />
 
       <section aria-label="Today's overview" className="my-6 flex flex-wrap items-center gap-x-8 gap-y-5">

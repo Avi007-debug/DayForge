@@ -6,6 +6,7 @@ import { act, request, useApi, useMe } from "@/lib/client";
 import { formatDate, fromMinutes, toMinutes, zoned } from "@/lib/dates";
 import { CATEGORIES } from "@/lib/types";
 import { isManual, lightestDay } from "@/server/planner/manual";
+import { DateInput } from "@/components/ui/date-input";
 import { Button, Checkbox, ErrorNote, Field, Input, Loading, Modal, Select, SwitchRow, Textarea, WeekdayPicker } from "../ui";
 import { REMINDERS, type Task } from "./types";
 
@@ -95,7 +96,7 @@ function Form({ task, preset, close }: { task?: Task; preset?: Preset; close: ()
       <form id="task-form" onSubmit={save} className="space-y-4">
         <Field label="Title"><Input autoFocus={!task} required maxLength={200} value={f.title} onChange={(e) => set("title", e.target.value)} placeholder="Solve 5 graph questions" /></Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Date" className={task?.seriesId && scope === "following" ? "opacity-50" : ""}><Input type="date" required disabled={!!task?.seriesId && scope === "following"} value={f.date} onChange={(e) => set("date", e.target.value)} /></Field>
+          <Field label="Date" className={task?.seriesId && scope === "following" ? "opacity-50" : ""}><DateInput required disabled={!!task?.seriesId && scope === "following"} value={f.date} onChange={(v) => set("date", v)} /></Field>
           <Field label="Duration (min)"><Input type="number" inputMode="numeric" min={5} max={1440} step={5} required value={f.durationMinutes || ""} onChange={(e) => set("durationMinutes", Number(e.target.value))} /></Field>
           <Field label="Start time"><Input type="time" value={f.startTime} onChange={(e) => setF((x) => ({ ...x, startTime: e.target.value, reminderMinutes: e.target.value && !x.startTime && x.reminderMinutes === null ? me.notificationPrefs.defaultReminder : x.reminderMinutes }))} /></Field>
           <Field label="End time"><Input type="time" disabled={!f.startTime} value={end} onChange={(e) => { const d = toMinutes(e.target.value || "00:00") - toMinutes(f.startTime); if (d >= 5) set("durationMinutes", d); }} /></Field>
@@ -123,7 +124,7 @@ function Form({ task, preset, close }: { task?: Task; preset?: Preset; close: ()
         {!task && <div className="space-y-3">
           <Field label="Repeat"><Select value={repeat} onChange={(e) => { setRepeat(e.target.value as typeof repeat); if (!weekdays.length) setWeekdays([new Date(`${f.date}T00:00:00Z`).getUTCDay()]); }}><option value="none">Doesn&apos;t repeat</option><option value="daily">Every day</option><option value="weekly">Every week</option></Select></Field>
           {repeat === "weekly" && <WeekdayPicker label="Repeat on" value={weekdays} onChange={(v) => v.length && setWeekdays(v)} />}
-          {repeat !== "none" && <Field label="Repeat until" hint="Leave empty to repeat with no end date."><Input type="date" min={f.date} value={until} onChange={(e) => setUntil(e.target.value)} /></Field>}
+          {repeat !== "none" && <Field label="Repeat until" hint="Leave empty to repeat with no end date."><DateInput min={f.date} value={until} onChange={setUntil} /></Field>}
         </div>}
         {task?.seriesId && <Field label="Apply changes to"><Select value={scope} onChange={(e) => setScope(e.target.value as typeof scope)}><option value="one">Only {formatDate(task.date)}</option><option value="following">This and later repeats</option></Select></Field>}
         {planned && task && <p className="text-sm text-muted">{task.locked ? "You've edited this sprint task, so AI updates leave it as it is." : "Part of your sprint. Once you edit it, AI updates leave it as it is."}</p>}

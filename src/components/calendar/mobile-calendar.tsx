@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useSWRConfig } from "swr";
 import { useApi, useMe } from "@/lib/client";
-import { addDays, formatDate, formatTime, weekday, zoned } from "@/lib/dates";
+import { addDays, datePart, formatDate, formatTime, weekday, zoned } from "@/lib/dates";
 import { categoryOf } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { newTaskDay, useTaskEditor } from "../tasks/editor";
@@ -43,20 +43,20 @@ export function MobileCalendar() {
   return (
     <div>
       <div className="mb-3 flex items-center gap-1">
-        <button onClick={() => setMonth(!month)} aria-expanded={month} className="mr-auto flex min-h-10 items-center gap-1.5"><h1 className="text-[1.375rem]">{formatDate(day, { month: "long", year: "numeric" })}</h1><ChevronDown className={cn("size-5 text-muted transition-transform", month && "rotate-180")} /><span className="sr-only">{month ? "Show week" : "Show month"}</span></button>
+        <button onClick={() => setMonth(!month)} aria-expanded={month} className="mr-auto flex min-h-10 items-center gap-1.5"><h1 className="text-[1.375rem]">{datePart(day, { month: "long", year: "numeric" })}</h1><ChevronDown className={cn("size-5 text-muted transition-transform", month && "rotate-180")} /><span className="sr-only">{month ? "Show week" : "Show month"}</span></button>
         {day !== today && <Button size="sm" variant="outline" onClick={() => setDay(today)}>Today</Button>}
         <Button size="icon" variant="ghost" aria-label={month ? "Previous month" : "Previous week"} onClick={() => move(-1)}><ChevronLeft /></Button>
         <Button size="icon" variant="ghost" aria-label={month ? "Next month" : "Next week"} onClick={() => move(1)}><ChevronRight /></Button>
       </div>
       <div className="touch-pan-y select-none" onTouchStart={(e) => { startX.current = e.touches[0].clientX; }} onTouchEnd={(e) => { const dx = e.changedTouches[0].clientX - (startX.current ?? 0); if (startX.current !== null && Math.abs(dx) > 50) move(dx < 0 ? 1 : -1); startX.current = null; }}>
-        <div aria-hidden className="grid grid-cols-7 text-center text-xs text-muted">{dates.slice(0, 7).map((d) => <span key={d}>{formatDate(d, { weekday: "short" })}</span>)}</div>
+        <div aria-hidden className="grid grid-cols-7 text-center text-xs text-muted">{dates.slice(0, 7).map((d) => <span key={d}>{datePart(d, { weekday: "short" })}</span>)}</div>
         <div className="grid grid-cols-7 gap-y-1 pt-1">
           {dates.map((d) => {
             const { tasks, shared } = on(d);
             const dots = [...tasks.map((t) => ({ c: t.category, done: !!t.completedAt })), ...shared.map((s) => ({ c: s.category, done: s.done }))];
             const n = dots.length;
             return (
-              <button key={d} onClick={() => { setDay(d); setMode("day"); }} aria-pressed={d === day} aria-label={`${formatDate(d, { weekday: "long", day: "numeric", month: "long" })}, ${n} ${n === 1 ? "task" : "tasks"}`} className={cn("mx-auto flex h-13 w-11 flex-col items-center justify-center gap-1 rounded-lg", d === day && "bg-strong text-on-strong", month && d.slice(0, 7) !== day.slice(0, 7) && "opacity-40")}>
+              <button key={d} onClick={() => { setDay(d); setMode("day"); }} aria-pressed={d === day} aria-label={`${formatDate(d, "long")}, ${n} ${n === 1 ? "task" : "tasks"}`} className={cn("mx-auto flex h-13 w-11 flex-col items-center justify-center gap-1 rounded-lg", d === day && "bg-strong text-on-strong", month && d.slice(0, 7) !== day.slice(0, 7) && "opacity-40")}>
                 <span className={cn("tnum text-base font-medium", d === today && d !== day && "font-bold text-strong")}>{Number(d.slice(8))}</span>
                 <span className="flex h-1.5 gap-0.5">{dots.slice(0, 4).map((x, i) => <span key={i} className={cn("size-1.5 rounded-full", x.done && "opacity-40")} style={{ background: d === day ? "currentColor" : categoryOf(x.c).color }} />)}</span>
               </button>
@@ -64,7 +64,7 @@ export function MobileCalendar() {
           })}
         </div>
       </div>
-      <div className="mt-4 mb-3 flex items-center justify-between gap-2"><h2>{mode === "day" ? formatDate(day, { weekday: "long", day: "numeric", month: "long" }) : month ? "This month" : "This week"}</h2><Segmented label="List" value={mode} onChange={setMode} options={[{ value: "day", label: "Day" }, { value: "agenda", label: "Agenda" }]} /></div>
+      <div className="mt-4 mb-3 flex items-center justify-between gap-2"><h2>{mode === "day" ? formatDate(day, "long") : month ? "This month" : "This week"}</h2><Segmented label="List" value={mode} onChange={setMode} options={[{ value: "day", label: "Day" }, { value: "agenda", label: "Agenda" }]} /></div>
       {missing ? <ErrorNote error={error} retry={() => mutate()} /> : !data ? <Loading rows={3} /> : (
         <div className="space-y-5">
           {listed.map((d) => { const { tasks, shared } = on(d); return (

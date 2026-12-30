@@ -1,5 +1,5 @@
 "use client";
-import type { DatesSetArg, EventContentArg, EventInput } from "@fullcalendar/core";
+import type { DatesSetArg, EventContentArg, EventInput, FormatterInput } from "@fullcalendar/core";
 import dayGrid from "@fullcalendar/daygrid";
 import interaction, { type EventResizeDoneArg } from "@fullcalendar/interaction";
 import list from "@fullcalendar/list";
@@ -10,7 +10,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 import { useSWRConfig } from "swr";
 import { act, request, useApi, useMe } from "@/lib/client";
-import { addDays, zoned } from "@/lib/dates";
+import { addDays, datePart, formatDate, formatDay, zoned } from "@/lib/dates";
 import { CATEGORIES, categoryOf } from "@/lib/types";
 import { useTaskEditor } from "../tasks/editor";
 import type { SharedTask, Task } from "../tasks/types";
@@ -18,6 +18,12 @@ import { Button, ErrorNote, Segmented } from "../ui";
 
 const VIEWS = { day: "timeGridDay", week: "timeGridWeek", month: "dayGridMonth", agenda: "listWeek" } as const;
 type View = keyof typeof VIEWS;
+
+type DateArg = Parameters<Extract<FormatterInput, (...a: never[]) => unknown>>[0];
+const isoOf = (a: DateArg) => a.date.marker.toISOString().slice(0, 10);
+const weekdayName = (a: DateArg) => datePart(isoOf(a), { weekday: "short" });
+const dayAndDate = (a: DateArg) => `${weekdayName(a)} ${formatDay(isoOf(a)).slice(0, 5)}`;
+const fullDate = (a: DateArg) => formatDate(isoOf(a), "long");
 
 // FullCalendar runs in "UTC" with wall-clock strings, so the user's own timezone applies rather than the browser's.
 export default function DesktopCalendar() {
@@ -44,7 +50,8 @@ export default function DesktopCalendar() {
   const save = async (id: string, patch: object, revert: () => void) => { if (!(await act(async () => { await request(`/api/tasks/${id}`, "PATCH", patch); return true; }))) revert(); };
   const onDatesSet = (a: DatesSetArg) => {
     const from = a.startStr.slice(0, 10);
-    setRange({ from, to: addDays(a.endStr.slice(0, 10), -1), title: a.view.title });
+    const to = addDays(a.endStr.slice(0, 10), -1);
+    setRange({ from, to, title: a.view.type === VIEWS.month ? a.view.title : from === to ? formatDate(from, "long") : `${formatDay(from)} to ${formatDay(to)}` });
     setView((Object.keys(VIEWS) as View[]).find((k) => VIEWS[k] === a.view.type)!);
   };
 
@@ -61,7 +68,7 @@ export default function DesktopCalendar() {
       <FullCalendar ref={ref} plugins={[timeGrid, dayGrid, list, interaction]} initialView={VIEWS[me.calendarView]} timeZone="UTC" now={now} headerToolbar={false} firstDay={me.weekStart} height="calc(100dvh - 13.5rem)"
         nowIndicator navLinks navLinkDayClick={(d) => calendar().changeView("timeGridDay", d)} editable eventResizableFromStart={false} selectable selectMirror dayMaxEvents={4} scrollTime={`${String(Math.max(0, Number(zoned(me.timezone).time.slice(0, 2)) - 2)).padStart(2, "0")}:00:00`}
         slotDuration="00:30:00" snapDuration="00:15:00" slotEventOverlap={false} eventMinHeight={22} allDayText="Any time" noEventsText="Nothing planned this week" defaultTimedEventDuration="00:30"
-        eventTimeFormat={{ hour: "numeric", minute: "2-digit", meridiem: "short" }} dayHeaderFormat={view === "month" ? { weekday: "short" } : { weekday: "short", day: "numeric" }}
+        eventTimeFormat={{ hour: "numeric", minute: "2-digit", meridiem: "short" }} dayHeaderFormat={view === "month" ? weekdayName : dayAndDate} listDayFormat={fullDate} listDaySideFormat={false} dayPopoverFormat={fullDate} navLinkHint={(_, d) => `Go to ${formatDay(d.toISOString().slice(0, 10))}`}
         datesSet={onDatesSet} events={events}
         eventDidMount={(a) => a.el.style.setProperty("--c", a.event.extendedProps.color)}
         eventContent={EventBody}

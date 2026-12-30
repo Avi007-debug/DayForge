@@ -5,11 +5,11 @@ import type { Review } from "@/app/api/review/route";
 import { HeatStrip } from "@/components/sprint/heat-strip";
 import { Bar, Button, Empty, ErrorNote, Loading, PageHeader, Ring } from "@/components/ui";
 import { useApi } from "@/lib/client";
-import { addDays, formatDate, formatDuration } from "@/lib/dates";
+import { addDays, datePart, formatDate, formatDay, formatDuration } from "@/lib/dates";
 import { categoryOf } from "@/lib/types";
 import { plural } from "@/lib/utils";
 
-const short = (d: string) => formatDate(d, { day: "numeric", month: "short" });
+const short = formatDay;
 const DAY = ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"];
 
 export default function ReviewPage() {
@@ -37,7 +37,7 @@ export default function ReviewPage() {
           </section>
           <section aria-labelledby="days-h"><h2 id="days-h" className="mb-3">Day by day</h2>
             <HeatStrip load={r.days} today={r.today} weekdays />
-            <p className="mt-3 text-sm text-muted">Each bar is the work planned for that day; the dark part got done.{best.finished > 0 && <> Your best day was {formatDate(best.date, { weekday: "long" })}, with {plural(best.finished, "task")} finished.</>}{r.strongest && <> Over the last 8 weeks you finish most on {DAY[r.strongest.weekday]}.</>}</p>
+            <p className="mt-3 text-sm text-muted">Each bar is the work planned for that day; the dark part got done.{best.finished > 0 && <> Your best day was {datePart(best.date, { weekday: "long" })}, with {plural(best.finished, "task")} finished.</>}{r.strongest && <> Over the last 8 weeks you finish most on {DAY[r.strongest.weekday]}.</>}</p>
           </section>
           <section aria-labelledby="cat-h"><h2 id="cat-h" className="mb-3">Time by category</h2>
             {r.categories.length ? <ul className="space-y-3">{r.categories.map((c) => { const cat = categoryOf(c.category); return (

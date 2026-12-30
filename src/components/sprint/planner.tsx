@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { SprintList } from "@/app/api/sprints/route";
 import { refresh, request, useMe } from "@/lib/client";
 import { zoned } from "@/lib/dates";
+import { DateInput } from "@/components/ui/date-input";
 import { Button, Field, Input, Modal, Notes, Segmented, SwitchRow, Textarea, WeekdayPicker } from "../ui";
 import type { SprintPlan } from "@/server/planner/types";
 import { toast } from "sonner";
@@ -67,7 +68,7 @@ export function NewSprint({ spillover, onDone }: { spillover: boolean; onDone: (
         </div>
         <div><p className="mb-1.5 text-sm font-medium">Length</p><LengthPicker key={plan?.days} value={s.days ?? plan?.days ?? me.sprintDays} onChange={(days) => change({ days, blocks: undefined })} /></div>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Starts"><Input type="date" value={s.startDate ?? plan?.startDate ?? today} onChange={(e) => e.target.value && change({ startDate: e.target.value })} /></Field>
+          <Field label="Starts"><DateInput value={s.startDate ?? plan?.startDate ?? today} onChange={(v) => v && change({ startDate: v })} /></Field>
           <Field label="Subtasks"><Input type="number" min={1} max={60} inputMode="numeric" placeholder="Automatic" value={s.blocks ?? plan?.blockCount ?? ""} onChange={(e) => change({ blocks: Number(e.target.value) || undefined })} /></Field>
         </div>
         <Field label="Daily limit (hours)"><Input type="number" min={0.5} max={24} step={0.5} value={(s.dailyLimitMinutes ?? plan?.constraints.dailyLimitMinutes ?? me.dailyLimitMinutes) / 60 || ""} onChange={(e) => { const m = Math.round(Number(e.target.value) * 60); if (m >= 15 && m <= 1440) change({ dailyLimitMinutes: m }); }} /></Field>

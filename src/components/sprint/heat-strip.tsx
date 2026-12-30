@@ -1,5 +1,5 @@
 "use client";
-import { formatDate, formatDuration } from "@/lib/dates";
+import { datePart, formatDate, formatDay, formatDuration } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 
 /** A sprint at a glance: each day's bar is as tall as its workload and fills as the work gets done. */
@@ -21,7 +21,7 @@ export function HeatStrip({ load, today, className, weekdays }: { load: { date: 
           );
         })}
       </ol>
-      {weekdays ? <div aria-hidden className="mt-1 flex gap-[3px] text-center text-xs text-muted">{load.map((d) => <span key={d.date} className={cn("flex-1", d.date === today && "font-bold text-text")}>{formatDate(d.date, { weekday: "short" })}</span>)}</div> : <div className="tnum mt-1 flex justify-between text-xs text-muted"><span>{formatDate(load[0].date, { day: "numeric", month: "short" })}</span>{load.some((d) => d.date === today) && <span>Line marks today</span>}<span>{formatDate(load.at(-1)!.date, { day: "numeric", month: "short" })}</span></div>}
+      {weekdays ? <div aria-hidden className="mt-1 flex gap-[3px] text-center text-xs text-muted">{load.map((d) => <span key={d.date} className={cn("flex-1", d.date === today && "font-bold text-text")}>{datePart(d.date, { weekday: "short" })}</span>)}</div> : <div className="tnum mt-1 flex justify-between text-xs text-muted"><span>{formatDay(load[0].date)}</span>{load.some((d) => d.date === today) && <span>Line marks today</span>}<span>{formatDay(load.at(-1)!.date)}</span></div>}
     </div>
   );
 }
