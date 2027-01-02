@@ -14,7 +14,8 @@ const MOST = 40;
 
 const read = <T,>(key: string): T | null => { try { return JSON.parse(localStorage.getItem(key) ?? "null"); } catch { return null; } };
 const savedKeys = () => { try { return Object.keys(localStorage).filter((k) => k.startsWith(DATA)); } catch { return []; } };
-const saved = (url: string) => read<{ v: Json }>(DATA + url)?.v ?? null;
+/** Older versions could save an empty answer when the connection dropped; those don't count. */
+const saved = (url: string) => { const v = read<{ v: Json }>(DATA + url)?.v; return v && Object.keys(v).length ? v : null; };
 
 export function remember(url: string, v: unknown) {
   if (!KEEP.test(url)) return;
@@ -34,10 +35,10 @@ export async function restore() {
   if (overview && today && overview.today < today) {
     remember("/api/overview", rollOver(overview, today, savedDays(today, today) ? saved(AHEAD)?.tasks ?? [] : []));
   }
-  await Promise.all(savedKeys().map((k) => mutate(k.slice(DATA.length), read<{ v: Json }>(k)?.v, { revalidate: false })));
+  await Promise.all(savedKeys().map((k) => mutate(k.slice(DATA.length), saved(k.slice(DATA.length)) ?? undefined, { revalidate: false })));
 }
 export function savedTask(id: string) {
-  for (const k of savedKeys()) { const t = findTask(read<{ v: Json }>(k)?.v, id); if (t) return t; }
+  for (const k of savedKeys()) { const t = findTask(saved(k.slice(DATA.length)), id); if (t) return t; }
   return null;
 }
 

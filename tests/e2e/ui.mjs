@@ -151,7 +151,11 @@ async function offlineUse({ base, ok, page, shot, button, problems }) {
     const date = new Date(Date.now() + 5.5 * 36e5).toISOString().slice(0, 10); for (const title of ["Read OS notes", "Solve 2 graphs"]) await send("/api/tasks", "POST", { title, date });
   });
   await page.goto(`${base}/`); await page.getByText("Solve 2 graphs").waitFor(); await page.waitForFunction(() => localStorage.getItem("saved-pages") && localStorage.getItem("df-data:/api/tasks?ahead"), null, { timeout: 30_000 });
-  const context = page.context(); problems.length = 0; await context.setOffline(true);
+  const context = page.context(), bell = "**/api/notifications", kept = () => page.evaluate(() => localStorage.getItem("df-data:/api/notifications"));
+  const good = await kept(); let cut = 0; await page.route(bell, (r) => { cut++; return r.fulfill({ status: 200, contentType: "application/json", body: '{"items":[' }); });
+  await page.reload(); await page.getByText("Solve 2 graphs").waitFor(); await page.waitForTimeout(1500); ok("an answer that was cut off isn't saved", cut > 0 && !!good && await kept() === good, { cut, now: await kept() });
+  await page.evaluate(() => localStorage.setItem("df-data:/api/notifications", '{"t":1,"v":{}}')); await page.reload(); await page.getByText("Solve 2 graphs").waitFor(); await page.waitForTimeout(500); ok("an empty answer saved earlier doesn't break the page", await page.getByText("This page hit a problem").count() === 0); await page.unroute(bell);
+  problems.length = 0; await context.setOffline(true);
   await page.reload(); await page.getByText("Solve 2 graphs").waitFor(); await page.getByText("You're offline.").waitFor(); ok("the app opens offline with today's tasks", true);
   await page.getByRole("checkbox", { name: "Complete Read OS notes" }).click(); await page.getByText("1 change will be saved").waitFor();
   await page.getByLabel("Quick add a task").fill("Offline idea"); await page.getByRole("button", { name: "Add", exact: true }).click(); await page.getByRole("dialog").getByRole("button", { name: "Add task" }).click(); await page.getByRole("dialog").waitFor({ state: "detached" });
