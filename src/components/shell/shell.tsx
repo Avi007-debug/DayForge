@@ -8,6 +8,7 @@ import type { Me } from "@/app/api/me/route";
 import { refresh, request, saveMe, useApi } from "@/lib/client";
 import { formatDate, zoned } from "@/lib/dates";
 import { forgetAll, restore, saveAhead } from "@/lib/offline";
+import type { Source } from "@/lib/music";
 import { registerWorker } from "@/lib/worker";
 import { applyTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
@@ -19,6 +20,7 @@ import { FocusBar } from "../tasks/focus";
 import { Avatar, Button, ErrorNote, Menu, MenuItem } from "../ui";
 import { AlarmRinger } from "./alarm-ringer";
 import { OfflineBanner } from "./offline-banner";
+import { MusicButton, MusicPlayer } from "./music";
 import { NotificationBell } from "./notification-bell";
 
 const NAV = [
@@ -27,7 +29,7 @@ const NAV = [
   { href: "/reminders", label: "Reminders", icon: AlarmClock }, { href: "/review", label: "Review", icon: ChartColumn }, { href: "/settings", label: "Settings", icon: Settings },
 ];
 const isActive = (path: string, href: string) => (href === "/" ? path === "/" : path.startsWith(href));
-async function signOut() { await request("/api/auth/logout", "POST").catch(() => {}); forgetAll(); localStorage.removeItem("theme"); localStorage.removeItem("saved-pages"); window.location.href = "/login"; }
+async function signOut() { await request("/api/auth/logout", "POST").catch(() => {}); forgetAll(); localStorage.removeItem("theme"); localStorage.removeItem("saved-pages"); localStorage.removeItem("music-link"); window.location.href = "/login"; }
 
 export function Shell({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
@@ -73,6 +75,7 @@ function Gate({ children }: { children: ReactNode }) {
 function Frame({ me, children }: { me: Me; children: ReactNode }) {
   const path = usePathname();
   const { create } = useTaskEditor();
+  const [music, setMusic] = useState<Source | null>(null);
   const toggleTheme = () => {
     const next = document.documentElement.classList.contains("dark") ? "light" : "dark";
     applyTheme(next); void mutate("/api/me", { ...me, theme: next }, false); void saveMe({ theme: next }, "");
@@ -96,6 +99,7 @@ function Frame({ me, children }: { me: Me; children: ReactNode }) {
           <Link href="/" className="md:hidden" aria-label="DayForge, today"><Logo className="h-8" /></Link>
           <p className="hidden font-medium md:block">{formatDate(zoned(me.timezone).date, "long")}</p>
           <div className="flex-1" />
+          <MusicButton playing={music} onPlay={setMusic} />
           <NotificationBell />
           <Button variant="ghost" size="icon" onClick={toggleTheme} aria-label="Switch between light and dark theme"><Moon className="dark:hidden" /><Sun className="hidden dark:block" /></Button>
           <Menu trigger={<button className="ml-1 rounded-lg" aria-label="Account menu"><Avatar name={me.name} className="size-9" /></button>}>
@@ -111,6 +115,7 @@ function Frame({ me, children }: { me: Me; children: ReactNode }) {
         <OfflineBanner />
       </header>
 
+      {music && <MusicPlayer source={music} onClose={() => setMusic(null)} />}
       <UpdateBanner />
       <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-4 pt-5 pb-10 md:px-8 md:pt-7 md:pb-12">{children}</main>
       <div className="mx-auto w-full max-w-6xl px-4 pb-[calc(5rem+env(safe-area-inset-bottom))] md:px-8 md:pb-2"><Footer /></div>

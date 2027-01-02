@@ -59,6 +59,10 @@ Supabase is used as the Postgres database. Sign-in is handled by the app, so it 
 
 No website can ring like the phone's own clock while closed. The Android app below can. On iPhone and iPad, notifications work only after **Share > Add to Home Screen**. Push also needs HTTPS, except on `localhost`.
 
+## Study music
+
+The music button in the header plays quiet focus music, lo-fi hip hop, rain, or any YouTube link you paste. It uses YouTube's own embedded player, so it needs a connection, can show ads, and has to stay visible. To change the three choices, edit `src/lib/music.ts`.
+
 ## Working offline
 
 After one visit while signed in, every screen opens without a connection and shows what it last loaded. Tasks can be added, edited, ticked off, deleted and timed; the changes wait on the device and are sent in order on reconnecting. Planning, groups, alarms and settings need a connection to change. Signing out removes everything saved on the device.

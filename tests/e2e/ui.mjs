@@ -109,6 +109,16 @@ async function alarmsAndGroups({ base, ok, page, shot, button }) {
     await send("/api/auth/signup", "POST", { name: "Dev Shah", email: "dev@example.com", password: "correct-horse", timezone: "Asia/Kolkata" });
     await send("/api/me", "PATCH", { targetCtc: "30", onboarded: true });
   });
+  // Stands in for YouTube, so that the test needs no internet.
+  await page.route("https://www.youtube-nocookie.com/**", (r) => r.fulfill({ contentType: "text/html", body: "<body style='background:#222;color:#fff'>video<script>onmessage=(e)=>{document.body.textContent=e.data}</script>" }));
+  await page.goto(`${base}/`); await button("Music").click(); await page.getByRole("button", { name: /^Lo-fi hip hop/ }).click(); await shot("20-music-menu"); await page.keyboard.press("Escape");
+  const player = page.getByRole("region", { name: "Music player" }); await player.waitFor(); await page.getByRole("link", { name: "Reminders", exact: true }).first().click(); await page.waitForURL("**/reminders");
+  const src = () => player.locator("iframe").getAttribute("src"); ok("music keeps playing on other screens", /embed\/n61ULEU7CO0\?autoplay=1/.test(await src())); await shot("20-music");
+  await page.evaluate(() => window.dispatchEvent(new Event("dayforge-pause-music"))); await page.frameLocator("iframe[title*=YouTube]").getByText("pauseVideo").waitFor(); ok("an alarm pauses the music", true);
+  await page.getByRole("button", { name: /^Music/ }).first().click(); const own = page.getByLabel("Or play your own"); await own.fill("https://example.com/x"); await page.getByRole("button", { name: "Play", exact: true }).click(); await page.getByText("That isn't a link").waitFor();
+  await own.fill("https://youtu.be/jfKfPfyJRdk?si=x"); await page.getByRole("button", { name: "Play", exact: true }).click(); await page.keyboard.press("Escape"); ok("your own link plays", /embed\/jfKfPfyJRdk\?/.test(await src()));
+  await page.setViewportSize({ width: 390, height: 844 }); await page.evaluate(() => scrollTo(0, 0)); await shot("20-music-mobile"); await page.setViewportSize({ width: 1360, height: 860 });
+  await button("Close music").click(); await player.waitFor({ state: "detached" });
   await page.goto(`${base}/groups`); await button("New group").click(); await page.getByLabel("Name").fill("DSA Grind"); await button("Create group").click();
   await page.waitForURL(/groups\/.+/); await button("Shared task").click(); await page.getByLabel("Title").fill("Complete 10 Binary Search questions"); await button("Add for everyone").click();
   await page.getByRole("checkbox", { name: /I've done/ }).click(); await page.getByText("100% of shared work done").waitFor(); ok("group task completes", true); await shot("09-group");

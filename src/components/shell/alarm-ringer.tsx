@@ -4,6 +4,7 @@ import { Dialog } from "radix-ui";
 import { useEffect, useState } from "react";
 import { act, refresh, request, useApi } from "@/lib/client";
 import { formatTime } from "@/lib/dates";
+import { PAUSE_MUSIC } from "@/lib/music";
 import { native } from "@/lib/native";
 import { audioBlocked, play, unlockAudio } from "@/lib/sounds";
 import { Button } from "../ui";
@@ -36,6 +37,7 @@ function Ringer() {
   const id = ringing?.id;
   useEffect(() => {
     if (!ringing) return;
+    window.dispatchEvent(new Event(PAUSE_MUSIC));
     const stop = play(ringing.sound, ringing.volume);
     const check = setTimeout(() => setBlocked(audioBlocked()), 300);
     const buzz = setInterval(() => navigator.vibrate?.([400, 200, 400]), 1500);

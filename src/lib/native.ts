@@ -4,6 +4,8 @@ interface Bridge {
   sync(): void; signedOut(): void; theme(dark: boolean): void; status(): string; fix(): void;
   /** Opens the phone's share sheet. Added in 1.1. */
   share?(title: string, url: string): void;
+  /** Keeps the screen on. Added in 2.2. */
+  awake?(on: boolean): void;
 }
 
 export const native = () => (typeof window === "undefined" ? undefined : (window as { DayForgeNative?: Bridge }).DayForgeNative);
