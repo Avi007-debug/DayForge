@@ -32,6 +32,7 @@ class MainActivity : Activity() {
         web = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = false // Choosing study music starts it, without a second tap on the video.
             settings.allowFileAccess = false
             settings.allowContentAccess = false
             settings.userAgentString += " DayForgeApp/${BuildConfig.VERSION_NAME}"
@@ -85,6 +86,8 @@ class MainActivity : Activity() {
         @JavascriptInterface fun signedOut() = Sync.signedOut(this@MainActivity)
         @JavascriptInterface fun theme(dark: Boolean) { Store(this@MainActivity).dark = dark; runOnUiThread { colour(dark) } }
         @JavascriptInterface fun fix() = runOnUiThread { startActivity(Intent(this@MainActivity, SetupActivity::class.java)) }
+        /** Keeps the screen on while music plays, because YouTube stops when it turns off. */
+        @JavascriptInterface fun awake(on: Boolean) = runOnUiThread { web.keepScreenOn = on }
         @JavascriptInterface fun share(title: String, url: String) = runOnUiThread {
             startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, title).putExtra(Intent.EXTRA_TEXT, "$title: $url"), null))
         }
